@@ -474,7 +474,7 @@ local function savePreferences()
         if ok then lastSaved = data end
     end
 end
-local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\053\046\052" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
+local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\053\046\054" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
 panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new ( 0.5 , - 185 , 0.5 , - 177 ) for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\073\109\097\103\101\076\097\098\101\108" ) then v . Position = UDim2 . new ( 0 , 14 , 0 , 14 ) v . Size = UDim2 . new ( 0 , 43 , 0 , 43 ) installSebbiesLogo(v) end end if titleLabel then titleLabel . TextScaled = false titleLabel . TextSize = 22 titleLabel . Font = Enum . Font . GothamBold titleLabel . TextColor3 = ink titleLabel . TextXAlignment = Enum . TextXAlignment . Left titleLabel . Position = UDim2 . new ( 0 , 68 , 0 , 12 ) titleLabel . Size = UDim2 . new ( 1 , - 120 , 0 , 29 ) end if originalButton then originalButton . Position = UDim2 . new ( 0 , 15 , 0 , 88 ) originalButton . Size = UDim2 . new ( 1 , - 30 , 0 , 42 ) originalButton . Font = Enum . Font . GothamBold originalButton . TextSize = 18 originalButton . TextScaled = false originalButton . BorderSizePixel = 0 end local sizeDisplay = add("TextLabel",{
     Name="SebbiesSizeDisplay", Text="Hitbox Size: "..tostring(savedSize),
     BackgroundColor3=Color3.fromRGB(35,126,235), BorderSizePixel=0,
@@ -706,6 +706,7 @@ do
 
     local running=true
     local moveTarget,farmRoot,farmArrival
+    local undergroundRoute, farmSafeReturn
     local farmHeading=Vector3.new(0,0,-1)
     local farmLobby=true
     local farmFull=false
@@ -837,6 +838,15 @@ do
         m.hum.PlatformStand=true;m.hum.AutoRotate=false
     end)
     local function stopMovement()
+        -- Exit the explicitly authorized training tunnel at the last safe
+        -- surface position, instead of releasing gravity below the terrain.
+        if undergroundRoute and farmRoot and farmRoot.Parent and farmSafeReturn
+            and undergroundRoute.root==farmRoot and motion and motion.hum.Health>0 then
+            farmRoot.CFrame=CFrame.new(farmSafeReturn)
+            farmRoot.AssemblyLinearVelocity=Vector3.zero
+            farmRoot.AssemblyAngularVelocity=Vector3.zero
+        end
+        undergroundRoute=nil;farmSafeReturn=nil
         moveTarget=nil;farmArrival=nil;farmRoot=nil
         if motion and motion.mode=="farm" then releaseMotion() end
     end
@@ -1022,6 +1032,25 @@ do
         local _,_,hum=localCharacter()
         if hum then hum.Health=0;say("Reset requested") else say("No active character") end
     end)
+    section("ROLE ACTIONS")
+    -- Only send requests to the dedicated, developer-installed training API.
+    -- The server verifies the requester, role, participant state and weapon.
+    local combatResponse
+    local function requestTrainingCombat(command)
+        local event=game:GetService("ReplicatedStorage"):FindFirstChild("SebbiesAuthorizedCombat")
+        if not event or not event:IsA("RemoteEvent") then
+            say("Training combat server not installed");return
+        end
+        if not combatResponse then
+            combatResponse=event.OnClientEvent:Connect(function(message)
+                if type(message)=="string" then say(message) end
+            end)
+        end
+        event:FireServer(command)
+        say("Training combat requested")
+    end
+    action("Kill All (Murderer)",function() requestTrainingCombat("KillAll") end)
+    action("Auto Shoot (Sheriff)",function() requestTrainingCombat("ShootMurderer") end)
     section("FARMING")
     local _,refreshFarm=toggle("Auto coin farm","farm",function(on)
         if on and fly and disableFly then disableFly() end
@@ -1269,12 +1298,51 @@ do
         end
         return false
     end
+    local function authorizedTransitY()
+        -- This is an optional level-design mechanic in an owner-installed
+        -- training server, not a route inferred from another game's map.
+        local remote=game:GetService("ReplicatedStorage"):FindFirstChild("SebbiesAuthorizedCombat")
+        if not remote or not remote:IsA("RemoteEvent") then return nil end
+        if me:GetAttribute("SebbiesTrainingParticipant")~=true then return nil end
+        local y=me:GetAttribute("SebbiesFarmTransitY")
+        if type(y)~="number" or y~=y or y==math.huge or y==-math.huge then return nil end
+        return math.max(y,workspace.FallenPartsDestroyHeight+40)
+    end
+    local function trainingWaypoint(root,target,destination,transitY)
+        local limit=workspace.FallenPartsDestroyHeight+40
+        local travelY=math.max(limit,math.min(transitY,destination.Y-2.5))
+        if destination.Y<=limit+1 then return destination,true end
+        if not undergroundRoute or undergroundRoute.target~=target or undergroundRoute.root~=root
+            or math.abs(undergroundRoute.y-travelY)>0.5 then
+            undergroundRoute={target=target,root=root,y=travelY,phase="descend",
+                startX=root.Position.X,startZ=root.Position.Z}
+        end
+        local route=undergroundRoute
+        local pos=root.Position
+        if route.phase=="descend" then
+            if math.abs(pos.Y-route.y)<=0.65 then route.phase="cruise"
+            else return Vector3.new(route.startX,route.y,route.startZ),false end
+        end
+        if route.phase=="cruise" then
+            local dx=destination.X-pos.X
+            local dz=destination.Z-pos.Z
+            if dx*dx+dz*dz<=0.75*0.75 then route.phase="collect"
+            else return Vector3.new(destination.X,route.y,destination.Z),false end
+        end
+        return destination,true
+    end
     updateFarm=function(dt,root,hum)
         if not config.farm or fly or farmLobby or farmFull or os.clock()<teleportPauseUntil or not root or not hum or hum.Health<=0 then
             if farmRoot or moveTarget then stopMovement() end
             return
         end
         if farmRoot and farmRoot~=root then stopMovement() end
+        local transitY=authorizedTransitY()
+        if undergroundRoute and not transitY then
+            -- Authorization was withdrawn: restore the character at the surface.
+            stopMovement()
+            return
+        end
         if not moveTarget or not moveTarget.Parent or moveTarget.Transparency>=0.99 then
             moveTarget=nil;farmArrival=nil
             if motion and motion.mode=="farm" then driveMotion(motion,Vector3.zero,dt,nil,35) end
@@ -1284,16 +1352,26 @@ do
         farmRoot=root
         local target=moveTarget
         local destination=target.Position+Vector3.new(0,0.3,0)
-        local delta=destination-root.Position
+        local waypoint,collecting=destination,true
+        if transitY then
+            if not farmSafeReturn then farmSafeReturn=root.Position end
+            waypoint,collecting=trainingWaypoint(root,target,destination,transitY)
+        end
+        local delta=waypoint-root.Position
         local distance=delta.Magnitude
         local heading=Vector3.new(delta.X,0,delta.Z)
-        -- Slow only in the last few studs so the touch can complete without oscillation.
+        -- Horizontal or vertical transit uses configured farm speed; slow
+        -- only when approaching a waypoint so transitions remain stable.
         local speed=math.min(config.farmSpeed,distance*12)
         local desired=distance>0.15 and delta.Unit*speed or Vector3.zero
         driveMotion(m,desired,dt,heading,distance<5 and 40 or 18)
-        if distance<1.05 then
+        if collecting and (destination-root.Position).Magnitude<1.05 then
             farmArrival=farmArrival or os.clock()
             if os.clock()-farmArrival>=0.12 then
+                if transitY then
+                    farmSafeReturn=destination+Vector3.new(0,3,0)
+                    if undergroundRoute then undergroundRoute.target=nil end
+                end
                 visitedCoins[target]=os.clock();moveTarget=nil;farmArrival=nil
             end
         else farmArrival=nil end
@@ -1369,7 +1447,7 @@ do
     end)
     stopUtilities=function()
         if not running then return end
-        running=false;stopMovement();disableFly();releaseMotion();connection:Disconnect();collisionConnection:Disconnect();rosterAdded:Disconnect();rosterRemoving:Disconnect()
+        running=false;if combatResponse then combatResponse:Disconnect() end;stopMovement();disableFly();releaseMotion();connection:Disconnect();collisionConnection:Disconnect();rosterAdded:Disconnect();rosterRemoving:Disconnect()
         if speedHumanoid and speedHumanoid.Parent then
             if speedApplied then speedHumanoid.WalkSpeed=speedOriginal end
             if jumpApplied then speedHumanoid.JumpPower=jumpOriginal;speedHumanoid.UseJumpPower=jumpModeOriginal end
