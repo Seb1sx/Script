@@ -1396,7 +1396,15 @@ do
             end
         end
         local y=me:GetAttribute("SebbiesFarmTransitY")
-        if finiteRouteY(y) then return math.max(y,limit) end
+        if finiteRouteY(y) then
+            local routeY=math.max(y,limit)
+            if target and me:GetAttribute("SebbiesFloorRoutesEnabled")==true
+                and game:GetService("CollectionService"):HasTag(target,"SebbiesTrainingCoin")
+                and routeY<target.Position.Y then
+                return routeY,Vector3.new(target.Position.X,routeY,target.Position.Z),remote
+            end
+            return routeY
+        end
     end
     local function trainingWaypoint(root,target,destination,transitY,configuredPickup)
         local limit=workspace.FallenPartsDestroyHeight+40
@@ -1420,6 +1428,10 @@ do
             local dz=destination.Z-pos.Z
             if dx*dx+dz*dz<=0.75*0.75 then route.phase="collect"
             else return Vector3.new(destination.X,route.y,destination.Z),false end
+        end
+        -- Keep the character on the approved underground plane during pickup.
+        if configuredPickup then
+            return Vector3.new(destination.X,route.y,destination.Z),true
         end
         return destination,true
     end
@@ -1481,7 +1493,8 @@ do
         local speed=math.min(config.farmSpeed,50,math.sqrt(2*45*distance),distance*5)
         local desired=distance>0.35 and delta.Unit*speed or Vector3.zero
         driveMotion(m,desired,dt,nil,waypoint.Y)
-        if collecting and (destination-root.Position).Magnitude<1.05 then
+        local collectionPosition=pickupRemote and waypoint or destination
+        if collecting and (collectionPosition-root.Position).Magnitude<1.05 then
             farmArrival=farmArrival or os.clock()
             if os.clock()-farmArrival>=0.12 then
                 if pickupRemote then
