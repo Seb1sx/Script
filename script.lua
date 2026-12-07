@@ -474,7 +474,7 @@ local function savePreferences()
         if ok then lastSaved = data end
     end
 end
-local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\053\046\057" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
+local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\054\046\048" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
 panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new ( 0.5 , - 185 , 0.5 , - 177 ) for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\073\109\097\103\101\076\097\098\101\108" ) then v . Position = UDim2 . new ( 0 , 14 , 0 , 14 ) v . Size = UDim2 . new ( 0 , 43 , 0 , 43 ) installSebbiesLogo(v) end end if titleLabel then titleLabel . TextScaled = false titleLabel . TextSize = 22 titleLabel . Font = Enum . Font . GothamBold titleLabel . TextColor3 = ink titleLabel . TextXAlignment = Enum . TextXAlignment . Left titleLabel . Position = UDim2 . new ( 0 , 68 , 0 , 12 ) titleLabel . Size = UDim2 . new ( 1 , - 120 , 0 , 29 ) end if originalButton then originalButton . Position = UDim2 . new ( 0 , 15 , 0 , 88 ) originalButton . Size = UDim2 . new ( 1 , - 30 , 0 , 42 ) originalButton . Font = Enum . Font . GothamBold originalButton . TextSize = 18 originalButton . TextScaled = false originalButton . BorderSizePixel = 0 end local sizeDisplay = add("TextLabel",{
     Name="SebbiesSizeDisplay", Text="Hitbox Size: "..tostring(savedSize),
     BackgroundColor3=Color3.fromRGB(35,126,235), BorderSizePixel=0,
@@ -766,6 +766,8 @@ do
         if m.altitude then m.altitude:Destroy() end
         if m.gravityCompensator then m.gravityCompensator:Destroy() end
         if m.gyro then m.gyro:Destroy() end
+        if m.orientationLock then m.orientationLock:Destroy() end
+        if m.orientationAttachment then m.orientationAttachment:Destroy() end
         if m.root and m.root.Parent then
             m.root.CFrame=CFrame.lookAt(m.root.Position,m.root.Position+m.heading)
             m.root.AssemblyLinearVelocity=Vector3.zero
@@ -837,6 +839,27 @@ do
         m.gyro=Instance.new("BodyGyro")
         m.gyro.Name="SebbiesMotionGyro";m.gyro.MaxTorque=Vector3.new(1e9,1e9,1e9)
         m.gyro.P=12000;m.gyro.D=1800;m.gyro.CFrame=movementPose(m.heading,m.mode);m.gyro.Parent=root
+        if mode=="farm" then
+            -- A single rigid orientation constraint, not a steering target
+            -- that is recalculated when the next coin is selected.
+            local locked=pcall(function()
+                m.orientationAttachment=Instance.new("Attachment")
+                m.orientationAttachment.Name="SebbiesFarmPoseAttachment"
+                m.orientationAttachment.Parent=root
+                m.orientationLock=Instance.new("AlignOrientation")
+                m.orientationLock.Name="SebbiesFarmPoseLock"
+                m.orientationLock.Mode=Enum.OrientationAlignmentMode.OneAttachment
+                m.orientationLock.Attachment0=m.orientationAttachment
+                m.orientationLock.RigidityEnabled=true
+                m.orientationLock.CFrame=movementPose(m.heading,"farm")
+                m.orientationLock.Parent=root
+            end)
+            if locked then m.gyro:Destroy();m.gyro=nil
+            else
+                if m.orientationLock then m.orientationLock:Destroy();m.orientationLock=nil end
+                if m.orientationAttachment then m.orientationAttachment:Destroy();m.orientationAttachment=nil end
+            end
+        end
         return m
     end
     local function driveMotion(m,desired,dt,heading,altitudeGoal)
@@ -876,7 +899,7 @@ do
         if m.velocityValue.Magnitude>maxSpeed then m.velocityValue=m.velocityValue.Unit*maxSpeed end
         if desired.Magnitude<0.01 and m.velocityValue.Magnitude<0.25 then m.velocityValue=Vector3.zero end
         m.velocity.Velocity=m.velocityValue
-        if m.mode~="farm" then m.gyro.CFrame=movementPose(m.heading,m.mode) end
+        if m.mode~="farm" and m.gyro then m.gyro.CFrame=movementPose(m.heading,m.mode) end
     end
     local collisionConnection=RunService.Stepped:Connect(function()
         local m=motion
@@ -886,6 +909,7 @@ do
             if part.Parent then part.CanCollide=false else m.collisions[part]=nil end
         end
         m.hum.PlatformStand=true;m.hum.AutoRotate=false
+        if m.mode=="farm" then m.root.AssemblyAngularVelocity=Vector3.zero end
     end)
     local function stopMovement()
         -- Exit the explicitly authorized training tunnel at the last safe
@@ -1082,25 +1106,6 @@ do
         local _,_,hum=localCharacter()
         if hum then hum.Health=0;say("Reset requested") else say("No active character") end
     end)
-    section("ROLE ACTIONS")
-    -- Only send requests to the dedicated, developer-installed training API.
-    -- The server verifies the requester, role, participant state and weapon.
-    local combatResponse
-    local function requestTrainingCombat(command)
-        local event=game:GetService("ReplicatedStorage"):FindFirstChild("SebbiesAuthorizedCombat")
-        if not event or not event:IsA("RemoteEvent") then
-            say("Training combat server not installed");return
-        end
-        if not combatResponse then
-            combatResponse=event.OnClientEvent:Connect(function(message)
-                if type(message)=="string" then say(message) end
-            end)
-        end
-        event:FireServer(command)
-        say("Training combat requested")
-    end
-    action("Kill All (Murderer)",function() requestTrainingCombat("KillAll") end)
-    action("Auto Shoot (Sheriff)",function() requestTrainingCombat("ShootMurderer") end)
     section("FARMING")
     local _,refreshFarm=toggle("Auto coin farm","farm",function(on)
         if on and fly and disableFly then disableFly() end
@@ -1317,9 +1322,7 @@ do
                 if part:IsA("BasePart") and part:IsDescendantOf(workspace) and part.Transparency<0.99
                     and (not visitedCoins[part] or os.clock()-visitedCoins[part]>5) then
                     local y=part:GetAttribute("SebbiesFloorTransitY")
-                    local pickup=part:GetAttribute("SebbiesFloorPickupY")
-                    if type(y)=="number" and type(pickup)=="number" and y>=minimum
-                        and pickup>=y and pickup<part.Position.Y then
+                    if type(y)=="number" and y==y and y>=minimum and y<part.Position.Y then
                         eligible[#eligible+1]=part
                     end
                 end
@@ -1378,7 +1381,7 @@ do
     end
     local function authorizedTransitY(target)
         local storage=game:GetService("ReplicatedStorage")
-        local remote=storage:FindFirstChild("SebbiesAuthorizedCombat")
+        local remote=storage:FindFirstChild("SebbiesTrainingCoinPickup")
         if not remote or not remote:IsA("RemoteEvent") or me:GetAttribute("SebbiesTrainingParticipant")~=true then return nil end
         local limit=workspace.FallenPartsDestroyHeight+40
         -- Per-coin floor routes are authored by the game's server. No map
@@ -1387,10 +1390,8 @@ do
             local pickup=storage:FindFirstChild("SebbiesTrainingCoinPickup")
             if pickup and pickup:IsA("RemoteEvent") and game:GetService("CollectionService"):HasTag(target,"SebbiesTrainingCoin") then
                 local y=target:GetAttribute("SebbiesFloorTransitY")
-                local pickupY=target:GetAttribute("SebbiesFloorPickupY")
-                if finiteRouteY(y) and finiteRouteY(pickupY) and y>=limit and pickupY>=y
-                    and pickupY<target.Position.Y then
-                    return y,Vector3.new(target.Position.X,pickupY,target.Position.Z),pickup
+                if finiteRouteY(y) and y>=limit and y<target.Position.Y then
+                    return y,Vector3.new(target.Position.X,y,target.Position.Z),pickup
                 end
             end
         end
@@ -1403,7 +1404,9 @@ do
         if destination.Y<=limit+1 then return destination,true end
         if not undergroundRoute or undergroundRoute.target~=target or undergroundRoute.root~=root
             or math.abs(undergroundRoute.y-travelY)>0.5 then
-            undergroundRoute={target=target,root=root,y=travelY,phase="descend",
+            local samePlane=undergroundRoute and undergroundRoute.root==root
+                and math.abs(undergroundRoute.y-travelY)<=0.5
+            undergroundRoute={target=target,root=root,y=travelY,phase=samePlane and "cruise" or "descend",
                 startX=root.Position.X,startZ=root.Position.Z}
         end
         local route=undergroundRoute
@@ -1557,7 +1560,7 @@ do
     end)
     stopUtilities=function()
         if not running then return end
-        running=false;if combatResponse then combatResponse:Disconnect() end;stopMovement();disableFly();releaseMotion();connection:Disconnect();collisionConnection:Disconnect();rosterAdded:Disconnect();rosterRemoving:Disconnect()
+        running=false;stopMovement();disableFly();releaseMotion();connection:Disconnect();collisionConnection:Disconnect();rosterAdded:Disconnect();rosterRemoving:Disconnect()
         if speedHumanoid and speedHumanoid.Parent then
             if speedApplied then speedHumanoid.WalkSpeed=speedOriginal end
             if jumpApplied then speedHumanoid.JumpPower=jumpOriginal;speedHumanoid.UseJumpPower=jumpModeOriginal end
