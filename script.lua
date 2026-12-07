@@ -1673,7 +1673,7 @@ do
         navIndex=index
         pageTitle.Text=navTitles[index]
         pageCaption.Text=descriptions[index]
-        for i,b in ipairs(navButtons) do
+        for i,b in pairs(navButtons) do
             b.BackgroundColor3=i==index and accent or Color3.fromRGB(34,32,45)
             b.TextColor3=i==index and ink or muted
         end
@@ -1697,10 +1697,11 @@ do
         if subtitle then subtitle.Text="CONTROL CENTER  /  V6.4" end
         filterControls()
     end
-    for index,title in ipairs(navTitles) do
+    for index=2,#navTitles do
+        local title=navTitles[index]
         local b=add("TextButton",{Text=title,TextColor3=muted,TextSize=12,Font=Enum.Font.GothamBold,
             TextXAlignment=Enum.TextXAlignment.Left,BackgroundColor3=base,BorderSizePixel=0,
-            Position=UDim2.new(0,9,0,39+(index-1)*43),Size=UDim2.new(1,-18,0,37)},rail)
+            Position=UDim2.new(0,9,0,39+(index-2)*43),Size=UDim2.new(1,-18,0,37)},rail)
         round(b,8);add("UIPadding",{PaddingLeft=UDim.new(0,9)},b)
         navButtons[index]=b
         b.MouseButton1Click:Connect(function() openDashboard(index) end)
@@ -1724,7 +1725,7 @@ do
     dashboardConnections[#dashboardConnections+1]=players.PlayerAdded:Connect(updateCount)
     dashboardConnections[#dashboardConnections+1]=players.PlayerRemoving:Connect(function() task.defer(updateCount) end)
     dashboardConnections[#dashboardConnections+1]=search:GetPropertyChangedSignal("Text"):Connect(filterControls)
-    openDashboard(1)
+    openDashboard(2)
     return function()
         for _,c in ipairs(dashboardConnections) do c:Disconnect() end
     end
