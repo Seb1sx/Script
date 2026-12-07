@@ -44,9 +44,9 @@ local function installSebbiesLogo(logo)
     -- small colored GUI rectangles; no external image URL or asset upload required.
     local holder=add("Frame",{Name="SebbiesEmbeddedLogo",BackgroundTransparency=1,BorderSizePixel=0,
         Size=UDim2.fromScale(1,1),ZIndex=logo.ZIndex},logo)
-    local raster=48
+    local raster=16
     local function sample(x,y)
-        return pixels:byte((y*2)*width+x*2+1)
+        return pixels:byte((y*6)*width+x*6+1)
     end
     for y=0,raster-1 do
         local x=0
@@ -1558,7 +1558,8 @@ do
         local camera=workspace.CurrentCamera
         if camera then
             local size=camera.ViewportSize
-            viewportScale.Scale=math.clamp(math.min((size.X-24)/670,(size.Y-24)/530),0.35,1)
+            local scale=math.clamp(math.min((size.X-24)/670,(size.Y-24)/530),0.35,1)
+            if viewportScale.Scale~=scale then viewportScale.Scale=scale end
         end
     end
     local camera=workspace.CurrentCamera
@@ -1656,11 +1657,12 @@ do
             if o:IsA("GuiObject") then
                 local match=query=="" or textIn(o,query)
                 if o:IsA("TextLabel") and o.Text:lower():find(query,1,true) then match=true end
-                o.Visible=match
+                if o.Visible~=match then o.Visible=match end
                 if match then matches=matches+1 end
             end
         end
-        searchEmpty.Visible=query~="" and matches==0 and not picker.Visible
+        local empty=query~="" and matches==0 and not picker.Visible
+        if searchEmpty.Visible~=empty then searchEmpty.Visible=empty end
     end
     local navButtons={}
     local navTitles={"Player & Movement","Hitbox Training","Player Display"}
