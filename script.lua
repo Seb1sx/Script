@@ -474,7 +474,7 @@ local function savePreferences()
         if ok then lastSaved = data end
     end
 end
-local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\053\046\056" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
+local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\053\046\057" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
 panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new ( 0.5 , - 185 , 0.5 , - 177 ) for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\073\109\097\103\101\076\097\098\101\108" ) then v . Position = UDim2 . new ( 0 , 14 , 0 , 14 ) v . Size = UDim2 . new ( 0 , 43 , 0 , 43 ) installSebbiesLogo(v) end end if titleLabel then titleLabel . TextScaled = false titleLabel . TextSize = 22 titleLabel . Font = Enum . Font . GothamBold titleLabel . TextColor3 = ink titleLabel . TextXAlignment = Enum . TextXAlignment . Left titleLabel . Position = UDim2 . new ( 0 , 68 , 0 , 12 ) titleLabel . Size = UDim2 . new ( 1 , - 120 , 0 , 29 ) end if originalButton then originalButton . Position = UDim2 . new ( 0 , 15 , 0 , 88 ) originalButton . Size = UDim2 . new ( 1 , - 30 , 0 , 42 ) originalButton . Font = Enum . Font . GothamBold originalButton . TextSize = 18 originalButton . TextScaled = false originalButton . BorderSizePixel = 0 end local sizeDisplay = add("TextLabel",{
     Name="SebbiesSizeDisplay", Text="Hitbox Size: "..tostring(savedSize),
     BackgroundColor3=Color3.fromRGB(35,126,235), BorderSizePixel=0,
@@ -763,6 +763,8 @@ do
         if m.added then m.added:Disconnect() end
         if m.animation then m.animation:Disconnect() end
         if m.velocity then m.velocity:Destroy() end
+        if m.altitude then m.altitude:Destroy() end
+        if m.gravityCompensator then m.gravityCompensator:Destroy() end
         if m.gyro then m.gyro:Destroy() end
         if m.root and m.root.Parent then
             m.root.CFrame=CFrame.lookAt(m.root.Position,m.root.Position+m.heading)
@@ -815,29 +817,58 @@ do
         m.velocity=Instance.new("BodyVelocity")
         m.velocity.Name="SebbiesMotionVelocity";m.velocity.MaxForce=Vector3.new(1e9,1e9,1e9)
         m.velocity.P=15000;m.velocity.Velocity=Vector3.zero;m.velocity.Parent=root
+        if mode=="farm" then
+            -- Horizontal steering and altitude holding must not compete.
+            m.velocity.MaxForce=Vector3.new(1e9,0,1e9)
+            m.altitudeSetpoint=root.Position.Y
+            local mass=math.clamp(root.AssemblyMass,1,500)
+            m.gravityCompensator=Instance.new("BodyForce")
+            m.gravityCompensator.Name="SebbiesFarmGravity"
+            m.gravityCompensator.Force=Vector3.new(0,mass*workspace.Gravity,0)
+            m.gravityCompensator.Parent=root
+            m.altitude=Instance.new("BodyPosition")
+            m.altitude.Name="SebbiesFarmAltitude"
+            m.altitude.MaxForce=Vector3.new(0,1e9,0)
+            m.altitude.P=mass*100
+            m.altitude.D=mass*20
+            m.altitude.Position=Vector3.new(root.Position.X,m.altitudeSetpoint,root.Position.Z)
+            m.altitude.Parent=root
+        end
         m.gyro=Instance.new("BodyGyro")
         m.gyro.Name="SebbiesMotionGyro";m.gyro.MaxTorque=Vector3.new(1e9,1e9,1e9)
         m.gyro.P=12000;m.gyro.D=1800;m.gyro.CFrame=movementPose(m.heading,m.mode);m.gyro.Parent=root
         return m
     end
-    local function driveMotion(m,desired,dt,heading,response)
+    local function driveMotion(m,desired,dt,heading,altitudeGoal)
         local frame=math.clamp(dt,0,0.1)
-        -- Shortest-angle steering. Keep the current heading on vertical
-        -- segments and during very small corrections near a waypoint.
-        local turnThreshold=m.mode=="farm" and 1.8 or 0.05
-        if heading and heading.Magnitude>turnThreshold then
+        -- Farm orientation is fixed at the start. Only manual flight steers.
+        if m.mode~="farm" and heading and heading.Magnitude>0.05 then
             local goal=math.atan2(heading.X,-heading.Z)
             local angle=math.atan2(m.heading.X,-m.heading.Z)
             local diff=math.atan2(math.sin(goal-angle),math.cos(goal-angle))
-            local maxTurn=math.rad(m.mode=="farm" and 110 or 150)*frame
+            local maxTurn=math.rad(150)*frame
             angle=angle+math.clamp(diff,-maxTurn,maxTurn)
             m.heading=Vector3.new(math.sin(angle),0,-math.cos(angle))
         end
         farmHeading=m.heading
-        -- Limit acceleration as well as speed, avoiding abrupt reversals.
         local maxSpeed=math.min(50,m.mode=="farm" and config.farmSpeed or config.flySpeed)
+        local acceleration=m.mode=="farm" and 70 or 100
+        if m.mode=="farm" and m.altitude then
+            -- Damped altitude controller: no vertical velocity reversals
+            -- when moving horizontally or waiting for the next coin.
+            local goal=type(altitudeGoal)=="number" and altitudeGoal or m.altitudeSetpoint
+            local verticalSpeed=math.min(maxSpeed,22)
+            local shift=math.clamp(goal-m.altitudeSetpoint,-verticalSpeed*frame,verticalSpeed*frame)
+            m.altitudeSetpoint=m.altitudeSetpoint+shift
+            m.altitude.Position=Vector3.new(m.root.Position.X,m.altitudeSetpoint,m.root.Position.Z)
+            local mass=math.clamp(m.root.AssemblyMass,1,500)
+            m.gravityCompensator.Force=Vector3.new(0,mass*workspace.Gravity,0)
+            local actualRate=frame>0 and math.abs(shift/frame) or 0
+            maxSpeed=math.sqrt(math.max(0,maxSpeed*maxSpeed-actualRate*actualRate))
+            desired=Vector3.new(desired.X,0,desired.Z)
+            m.velocityValue=Vector3.new(m.velocityValue.X,0,m.velocityValue.Z)
+        end
         if desired.Magnitude>maxSpeed then desired=desired.Unit*maxSpeed end
-        local acceleration=m.mode=="farm" and 75 or 100
         local change=desired-m.velocityValue
         local step=acceleration*frame
         if change.Magnitude>step then m.velocityValue=m.velocityValue+change.Unit*step
@@ -845,7 +876,7 @@ do
         if m.velocityValue.Magnitude>maxSpeed then m.velocityValue=m.velocityValue.Unit*maxSpeed end
         if desired.Magnitude<0.01 and m.velocityValue.Magnitude<0.25 then m.velocityValue=Vector3.zero end
         m.velocity.Velocity=m.velocityValue
-        m.gyro.CFrame=movementPose(m.heading,m.mode)
+        if m.mode~="farm" then m.gyro.CFrame=movementPose(m.heading,m.mode) end
     end
     local collisionConnection=RunService.Stepped:Connect(function()
         local m=motion
@@ -1408,10 +1439,8 @@ do
             moveTarget=nil;farmArrival=nil
             if motion and motion.mode=="farm" then
                 if undergroundRoute then
-                    local delta=Vector3.new(0,undergroundRoute.y-root.Position.Y,0)
-                    local velocity=delta.Magnitude>0.35 and delta.Unit*math.min(config.farmSpeed,50,math.sqrt(90*delta.Magnitude),delta.Magnitude*5) or Vector3.zero
-                    driveMotion(motion,velocity,dt,nil,28)
-                else driveMotion(motion,Vector3.zero,dt,nil,35) end
+                    driveMotion(motion,Vector3.zero,dt,nil,undergroundRoute.y)
+                else driveMotion(motion,Vector3.zero,dt,nil,nil) end
             end
             return
         end
@@ -1434,7 +1463,7 @@ do
         -- Ease out before arriving rather than overshooting and reversing.
         local speed=math.min(config.farmSpeed,50,math.sqrt(2*45*distance),distance*5)
         local desired=distance>0.35 and delta.Unit*speed or Vector3.zero
-        driveMotion(m,desired,dt,heading,nil)
+        driveMotion(m,desired,dt,nil,waypoint.Y)
         if collecting and (destination-root.Position).Magnitude<1.05 then
             farmArrival=farmArrival or os.clock()
             if os.clock()-farmArrival>=0.12 then
