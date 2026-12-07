@@ -474,10 +474,10 @@ local function savePreferences()
         if ok then lastSaved = data end
     end
 end
-local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\054\046\048" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
+local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\054\046\049" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 244 , 241 , 250 ) local muted = Color3 . fromRGB ( 171 , 168 , 186 ) local accent = Color3 . fromRGB ( 106 , 76 , 187 ) 
 panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new ( 0.5 , - 185 , 0.5 , - 177 ) for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\073\109\097\103\101\076\097\098\101\108" ) then v . Position = UDim2 . new ( 0 , 14 , 0 , 14 ) v . Size = UDim2 . new ( 0 , 43 , 0 , 43 ) installSebbiesLogo(v) end end if titleLabel then titleLabel . TextScaled = false titleLabel . TextSize = 22 titleLabel . Font = Enum . Font . GothamBold titleLabel . TextColor3 = ink titleLabel . TextXAlignment = Enum . TextXAlignment . Left titleLabel . Position = UDim2 . new ( 0 , 68 , 0 , 12 ) titleLabel . Size = UDim2 . new ( 1 , - 120 , 0 , 29 ) end if originalButton then originalButton . Position = UDim2 . new ( 0 , 15 , 0 , 88 ) originalButton . Size = UDim2 . new ( 1 , - 30 , 0 , 42 ) originalButton . Font = Enum . Font . GothamBold originalButton . TextSize = 18 originalButton . TextScaled = false originalButton . BorderSizePixel = 0 end local sizeDisplay = add("TextLabel",{
     Name="SebbiesSizeDisplay", Text="Hitbox Size: "..tostring(savedSize),
-    BackgroundColor3=Color3.fromRGB(35,126,235), BorderSizePixel=0,
+    BackgroundColor3=Color3.fromRGB(106,76,187), BorderSizePixel=0,
     TextColor3=ink, Font=Enum.Font.GothamBold, TextSize=18,
     Position=UDim2.new(0,15,0,88), Size=UDim2.new(1,-30,0,42),
     Active=false
@@ -494,7 +494,7 @@ local active = true
 local green = Color3.fromRGB(64,220,142)
 local red = Color3.fromRGB(255,96,105)
 local neutral = Color3.fromRGB(112,185,255)
-local base = Color3.fromRGB(38,54,76)
+local base = Color3.fromRGB(45,43,56)
 local function round(obj,radius)
     add("UICorner",{CornerRadius=UDim.new(0,radius or 8)},obj)
 end
@@ -521,7 +521,7 @@ round(tab1);round(tab2);tab1.TextSize=14;tab2.TextSize=14
 local page=add("Frame",{Name="SebbiesPlayersPage",BackgroundTransparency=1,
     Position=UDim2.new(0,15,0,124),Size=UDim2.new(1,-30,0,238),Visible=false},panel)
 local function option(y,title,detail)
-    local row=add("Frame",{BackgroundColor3=Color3.fromRGB(27,39,57),BorderSizePixel=0,
+    local row=add("Frame",{BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
         Position=UDim2.new(0,0,0,y),Size=UDim2.new(1,0,0,62)},page)
     round(row)
     add("TextLabel",{Text=title,BackgroundTransparency=1,TextColor3=ink,
@@ -542,7 +542,7 @@ add("TextLabel",{Text="GREEN / RED  |  SHERIFF: BLUE",BackgroundTransparency=1,T
     Font=Enum.Font.GothamBold,TextSize=10,Position=UDim2.new(0,0,0,150),Size=UDim2.new(1,0,0,22)},page)
 local subtitle=panel:FindFirstChild("SebbiesSubtitle")
 local function switchPage(second)
-    for _,item in ipairs(hitboxItems) do if item.Parent==panel then item.Visible=not second end end
+    for _,item in ipairs(hitboxItems) do if item.Parent then item.Visible=not second end end
     page.Visible=second
     tab1.BackgroundColor3=second and base or accent
     tab2.BackgroundColor3=second and accent or base
@@ -629,7 +629,7 @@ do
         Position=UDim2.new(0,0,1,-26),Size=UDim2.new(1,0,0,26)},utilities)
     local function say(message) if status.Parent then status.Text=message end end
     local function section(title)
-        local header=add("Frame",{BackgroundColor3=Color3.fromRGB(20,31,47),BorderSizePixel=0,
+        local header=add("Frame",{BackgroundColor3=Color3.fromRGB(27,26,36),BorderSizePixel=0,
             Size=UDim2.new(1,0,0,28)},scroll);round(header,6)
         add("Frame",{BackgroundColor3=accent,BorderSizePixel=0,Position=UDim2.new(0,0,0,5),Size=UDim2.new(0,3,1,-10)},header)
         add("TextLabel",{Text=title,TextColor3=muted,Font=Enum.Font.GothamBold,TextSize=11,
@@ -645,7 +645,7 @@ do
             TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=12,
             Size=UDim2.new(width or 1,-((width or 1)<1 and 3 or 0),1,0)},parent)
         round(b,8)
-        add("UIStroke",{Color=Color3.fromRGB(55,77,104),Thickness=1},b)
+        add("UIStroke",{Color=Color3.fromRGB(57,53,73),Thickness=1},b)
         if fn then b.MouseButton1Click:Connect(function()
             local ok,err=pcall(fn)
             if not ok then say("Unavailable: "..tostring(err):sub(1,70)) end
@@ -654,7 +654,7 @@ do
     end
     local function action(title,fn) return button(row(),title,1,fn) end
     local function toggle(title,key,onChange)
-        local card=add("Frame",{BackgroundColor3=Color3.fromRGB(27,40,58),BorderSizePixel=0,
+        local card=add("Frame",{BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
             Size=UDim2.new(1,0,0,42)},scroll);round(card,8)
         add("TextLabel",{Text=title,TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=12,
             TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,Position=UDim2.new(0,10,0,0),
@@ -1139,15 +1139,15 @@ do
     section("PLAYER UTILITIES")
     local chosenId
     local choose=action("Choose player  >")
-    picker=add("Frame",{Name="SebbiesPlayerPicker",BackgroundColor3=Color3.fromRGB(22,33,49),BorderSizePixel=0,
+    picker=add("Frame",{Name="SebbiesPlayerPicker",BackgroundColor3=Color3.fromRGB(32,30,43),BorderSizePixel=0,
         Position=UDim2.new(0,0,0,43),Size=UDim2.new(1,0,1,-74),Visible=false},utilities);round(picker,10)
-    add("UIStroke",{Color=Color3.fromRGB(63,83,110),Thickness=1},picker)
+    add("UIStroke",{Color=Color3.fromRGB(75,66,101),Thickness=1},picker)
     add("TextLabel",{Text="Select player",Font=Enum.Font.GothamBold,TextColor3=ink,TextSize=16,
         TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,Position=UDim2.new(0,12,0,8),Size=UDim2.new(1,-58,0,28)},picker)
     local pickerClose=add("TextButton",{Text="X",Font=Enum.Font.GothamBold,TextColor3=ink,TextSize=13,
         BackgroundColor3=base,BorderSizePixel=0,Position=UDim2.new(1,-39,0,9),Size=UDim2.new(0,30,0,28)},picker);round(pickerClose)
     local searchBox=add("TextBox",{Text="",PlaceholderText="Search names...",ClearTextOnFocus=false,
-        Font=Enum.Font.Gotham,TextColor3=ink,TextSize=13,BackgroundColor3=Color3.fromRGB(32,48,69),BorderSizePixel=0,
+        Font=Enum.Font.Gotham,TextColor3=ink,TextSize=13,BackgroundColor3=Color3.fromRGB(42,39,55),BorderSizePixel=0,
         Position=UDim2.new(0,10,0,44),Size=UDim2.new(1,-20,0,34)},picker);round(searchBox)
     local rosterList=add("ScrollingFrame",{BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.new(0,10,0,86),
         Size=UDim2.new(1,-20,1,-96),CanvasSize=UDim2.new(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y,
@@ -1558,8 +1558,199 @@ do
             task.wait(0.1)
         end
     end)
+    local closeDashboard=(function()
+    -- Sebbies dashboard: original side navigation and a searchable content area.
+    local dashboardConnections={}
+    panel.Size=UDim2.new(0,670,0,530)
+    panel.AnchorPoint=Vector2.new(0.5,0.5)
+    panel.Position=UDim2.new(0.5,0,0.5,0)
+    panel.BackgroundColor3=Color3.fromRGB(19,18,26)
+    panel.ClipsDescendants=true
+    for _,item in ipairs(panel:GetChildren()) do
+        if item:IsA("UIStroke") then item.Color=Color3.fromRGB(91,76,138);item.Transparency=0.35 end
+        if item:IsA("UICorner") then item.CornerRadius=UDim.new(0,14) end
+    end
+    local viewportScale=add("UIScale",{Scale=1},panel)
+    local function fitViewport()
+        local camera=workspace.CurrentCamera
+        if camera then
+            local size=camera.ViewportSize
+            viewportScale.Scale=math.clamp(math.min((size.X-24)/670,(size.Y-24)/530),0.35,1)
+        end
+    end
+    local camera=workspace.CurrentCamera
+    if camera then dashboardConnections[#dashboardConnections+1]=camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitViewport) end
+    fitViewport()
+    if titleLabel then
+        titleLabel.Text="SEBBIES"
+        titleLabel.TextSize=24
+        titleLabel.Position=UDim2.new(0,68,0,9)
+        titleLabel.Size=UDim2.new(0,260,0,30)
+    end
+    if subtitle then
+        subtitle.Position=UDim2.new(0,69,0,38)
+        subtitle.Size=UDim2.new(0,300,0,16)
+        subtitle.Text="CONTROL CENTER  /  V6.1"
+    end
+    close.Text="X";close.TextSize=15
+    close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
+    close.BackgroundColor3=base
+    local divider=panel:FindFirstChild("SebbiesDivider")
+    if divider then
+        divider.BackgroundColor3=Color3.fromRGB(56,50,72)
+        divider.Position=UDim2.new(0,14,0,65);divider.Size=UDim2.new(1,-28,0,1)
+    end
+    local hotkey=panel:FindFirstChild("SebbiesHotkey")
+    if hotkey then
+        hotkey.Text="CTRL  /  SHOW OR HIDE"
+        hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
+        hotkey.TextXAlignment=Enum.TextXAlignment.Left
+    end
+    local versionBadge=add("TextLabel",{Text="V6.1",BackgroundColor3=Color3.fromRGB(41,35,63),
+        TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
+        Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
+
+    local rail=add("Frame",{Name="SebbiesNav",BackgroundColor3=Color3.fromRGB(26,25,35),
+        BorderSizePixel=0,Position=UDim2.new(0,14,0,78),Size=UDim2.new(0,154,0,408)},panel);round(rail,11)
+    add("TextLabel",{Text="WORKSPACE",TextColor3=muted,Font=Enum.Font.GothamBold,TextSize=10,
+        TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
+        Position=UDim2.new(0,12,0,10),Size=UDim2.new(1,-24,0,20)},rail)
+    local body=add("Frame",{Name="SebbiesDashboardContent",BackgroundTransparency=1,
+        Position=UDim2.new(0,182,0,78),Size=UDim2.new(0,474,0,408)},panel)
+    local pageTitle=add("TextLabel",{Text="",TextColor3=ink,TextSize=23,Font=Enum.Font.GothamBold,
+        TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
+        Position=UDim2.new(0,0,0,0),Size=UDim2.new(1,0,0,29)},body)
+    local pageCaption=add("TextLabel",{Text="",TextColor3=muted,TextSize=12,Font=Enum.Font.Gotham,
+        TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
+        Position=UDim2.new(0,0,0,31),Size=UDim2.new(1,0,0,19)},body)
+    local search=add("TextBox",{Name="SebbiesFeatureSearch",Text="",PlaceholderText="Search controls...",
+        PlaceholderColor3=muted,TextColor3=ink,Font=Enum.Font.Gotham,TextSize=13,
+        TextXAlignment=Enum.TextXAlignment.Left,ClearTextOnFocus=false,BackgroundColor3=Color3.fromRGB(32,30,43),
+        Position=UDim2.new(0,0,0,56),Size=UDim2.new(1,0,0,38),BorderSizePixel=0},body);round(search,8)
+    add("UIPadding",{PaddingLeft=UDim.new(0,12),PaddingRight=UDim.new(0,12)},search)
+    add("UIStroke",{Color=Color3.fromRGB(60,54,79),Thickness=1},search)
+    local searchEmpty=add("TextLabel",{Text="No matching controls",TextColor3=muted,TextSize=13,Font=Enum.Font.Gotham,
+        BackgroundTransparency=1,Position=UDim2.new(0,0,0,110),Size=UDim2.new(1,0,0,40),Visible=false},body)
+
+    utilities.Parent=body
+    utilities.Position=UDim2.new(0,0,0,104);utilities.Size=UDim2.new(1,0,1,-104)
+    for _,list in ipairs({roundScroll,playerScroll}) do
+        list.Position=UDim2.new(0,0,0,0);list.Size=UDim2.new(1,0,1,-29)
+    end
+    picker.Position=UDim2.new(0,0,0,0);picker.Size=UDim2.new(1,0,1,-29)
+    status.TextSize=11;status.Position=UDim2.new(0,0,1,-26)
+    roundTab.Visible=false;playerTab.Visible=false
+    mainMM2.Visible=false;mainTraining.Visible=false
+
+    for _,item in ipairs(hitboxItems) do
+        local p=item.Position
+        local sz=item.Size
+        item.Parent=body
+        item.Position=UDim2.new(p.X.Scale+p.X.Offset/370,0,p.Y.Scale,p.Y.Offset-109)
+        if sz.X.Scale==0 and sz.X.Offset>0 then
+            item.Size=UDim2.new(sz.X.Offset/370,0,sz.Y.Scale,sz.Y.Offset)
+        end
+        if item:IsA("TextButton") or item:IsA("TextBox") then item.BackgroundColor3=base end
+    end
+    sizeDisplay.BackgroundColor3=accent
+    page.Parent=body;page.Position=UDim2.new(0,0,0,68);page.Size=UDim2.new(1,0,1,-68)
+    tab1.Visible=false;tab2.Visible=false
+    local function textIn(row,query)
+        for _,o in ipairs(row:GetDescendants()) do
+            if o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
+                if tostring(o.Text):lower():find(query,1,true) then return true end
+            end
+        end
+        return false
+    end
+    local navIndex=1
+    local function filterControls()
+        local query=search.Text:lower():gsub("^%s+",""):gsub("%s+$","")
+        if navIndex>2 then searchEmpty.Visible=false;return end
+        local list=navIndex==1 and roundScroll or playerScroll
+        local matches=0
+        for _,o in ipairs(list:GetChildren()) do
+            if o:IsA("GuiObject") then
+                local match=query=="" or textIn(o,query)
+                if o:IsA("TextLabel") and o.Text:lower():find(query,1,true) then match=true end
+                o.Visible=match
+                if match then matches=matches+1 end
+            end
+        end
+        searchEmpty.Visible=query~="" and matches==0 and not picker.Visible
+    end
+    local navButtons={}
+    local navTitles={"Round & Farm","Player & Movement","Hitbox Training","Player Display"}
+    local descriptions={
+        "Round utilities, coin-farming controls and saved speed settings.",
+        "Movement settings, player selection and session controls.",
+        "Adjust training size and transparency.",
+        "Control player names and display preferences."
+    }
+    local function openDashboard(index)
+        navIndex=index
+        pageTitle.Text=navTitles[index]
+        pageCaption.Text=descriptions[index]
+        for i,b in ipairs(navButtons) do
+            b.BackgroundColor3=i==index and accent or Color3.fromRGB(34,32,45)
+            b.TextColor3=i==index and ink or muted
+        end
+        if index<=2 then
+            selectCategory(false)
+            selectUtilityPage(index==2)
+            search.Visible=true
+        else
+            trainingPage=index==4
+            selectCategory(true)
+            search.Visible=false
+        end
+        tab1.Visible=false;tab2.Visible=false
+        mainMM2.Visible=false;mainTraining.Visible=false
+        roundTab.Visible=false;playerTab.Visible=false
+        search.Text=""
+        for _,list in ipairs({roundScroll,playerScroll}) do
+            for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
+        end
+        searchEmpty.Visible=false
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.1" end
+        filterControls()
+    end
+    for index,title in ipairs(navTitles) do
+        local b=add("TextButton",{Text=title,TextColor3=muted,TextSize=12,Font=Enum.Font.GothamBold,
+            TextXAlignment=Enum.TextXAlignment.Left,BackgroundColor3=base,BorderSizePixel=0,
+            Position=UDim2.new(0,9,0,39+(index-1)*43),Size=UDim2.new(1,-18,0,37)},rail)
+        round(b,8);add("UIPadding",{PaddingLeft=UDim.new(0,9)},b)
+        navButtons[index]=b
+        b.MouseButton1Click:Connect(function() openDashboard(index) end)
+    end
+    local profile=add("Frame",{BackgroundColor3=Color3.fromRGB(35,32,47),BorderSizePixel=0,
+        Position=UDim2.new(0,9,1,-119),Size=UDim2.new(1,-18,0,108)},rail);round(profile,9)
+    add("TextLabel",{Text="SIGNED IN AS",Font=Enum.Font.GothamBold,TextSize=9,TextColor3=muted,
+        TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
+        Position=UDim2.new(0,10,0,8),Size=UDim2.new(1,-18,0,14)},profile)
+    add("TextLabel",{Text=me.DisplayName,Font=Enum.Font.GothamBold,TextSize=14,TextColor3=ink,
+        TextTruncate=Enum.TextTruncate.AtEnd,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
+        Position=UDim2.new(0,10,0,24),Size=UDim2.new(1,-18,0,20)},profile)
+    add("TextLabel",{Text="@"..me.Name,Font=Enum.Font.Gotham,TextSize=10,TextColor3=muted,
+        TextTruncate=Enum.TextTruncate.AtEnd,TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
+        Position=UDim2.new(0,10,0,45),Size=UDim2.new(1,-18,0,16)},profile)
+    local countLabel=add("TextLabel",{Text="",Font=Enum.Font.GothamBold,TextSize=11,TextColor3=Color3.fromRGB(193,178,250),
+        TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
+        Position=UDim2.new(0,10,0,76),Size=UDim2.new(1,-18,0,20)},profile)
+    local function updateCount() countLabel.Text=tostring(#players:GetPlayers()).." players online" end
+    updateCount()
+    dashboardConnections[#dashboardConnections+1]=players.PlayerAdded:Connect(updateCount)
+    dashboardConnections[#dashboardConnections+1]=players.PlayerRemoving:Connect(function() task.defer(updateCount) end)
+    dashboardConnections[#dashboardConnections+1]=search:GetPropertyChangedSignal("Text"):Connect(filterControls)
+    openDashboard(1)
+    return function()
+        for _,c in ipairs(dashboardConnections) do c:Disconnect() end
+    end
+    end)()
+
     stopUtilities=function()
         if not running then return end
+        closeDashboard()
         running=false;stopMovement();disableFly();releaseMotion();connection:Disconnect();collisionConnection:Disconnect();rosterAdded:Disconnect();rosterRemoving:Disconnect()
         if speedHumanoid and speedHumanoid.Parent then
             if speedApplied then speedHumanoid.WalkSpeed=speedOriginal end
