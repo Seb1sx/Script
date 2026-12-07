@@ -474,7 +474,7 @@ local function savePreferences()
         if ok then lastSaved = data end
     end
 end
-local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\052\046\053" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
+local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\053\046\048" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
 panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new ( 0.5 , - 185 , 0.5 , - 177 ) for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\073\109\097\103\101\076\097\098\101\108" ) then v . Position = UDim2 . new ( 0 , 14 , 0 , 14 ) v . Size = UDim2 . new ( 0 , 43 , 0 , 43 ) installSebbiesLogo(v) end end if titleLabel then titleLabel . TextScaled = false titleLabel . TextSize = 22 titleLabel . Font = Enum . Font . GothamBold titleLabel . TextColor3 = ink titleLabel . TextXAlignment = Enum . TextXAlignment . Left titleLabel . Position = UDim2 . new ( 0 , 68 , 0 , 12 ) titleLabel . Size = UDim2 . new ( 1 , - 120 , 0 , 29 ) end if originalButton then originalButton . Position = UDim2 . new ( 0 , 15 , 0 , 88 ) originalButton . Size = UDim2 . new ( 1 , - 30 , 0 , 42 ) originalButton . Font = Enum . Font . GothamBold originalButton . TextSize = 18 originalButton . TextScaled = false originalButton . BorderSizePixel = 0 end local sizeDisplay = add("TextLabel",{
     Name="SebbiesSizeDisplay", Text="Hitbox Size: "..tostring(savedSize),
     BackgroundColor3=Color3.fromRGB(35,126,235), BorderSizePixel=0,
@@ -551,6 +551,371 @@ end
 tab1.MouseButton1Click:Connect(function() switchPage(false) end)
 tab2.MouseButton1Click:Connect(function() switchPage(true) end)
 switchPage(false)
+-- Separate MM2 utilities workspace; training keeps its existing controls.
+local stopUtilities
+do
+    local TweenService=game:GetService("TweenService")
+    local RunService=game:GetService("RunService")
+    local Input=game:GetService("UserInputService")
+    local HttpService=game:GetService("HttpService")
+    local configName="SebbiesScript_mm2.json"
+    local defaults={farm=false,gun=false,gunOutline=false,returnLobby=false,speedOn=false,speed=16,jumpOn=false,jump=50,flySpeed=45,farmMode="Nearest"}
+    local config={}
+    for k,v in pairs(defaults) do config[k]=v end
+    local ok,data=pcall(function()
+        if type(readfile)=="function" then return HttpService:JSONDecode(readfile(configName)) end
+        return _G.SebbiesMM2Settings
+    end)
+    if ok and type(data)=="table" then
+        for k,v in pairs(defaults) do if type(data[k])==type(v) then config[k]=data[k] end end
+    end
+    config.speed=math.clamp(config.speed,0,150)
+    config.jump=math.clamp(config.jump,0,200)
+    config.flySpeed=math.clamp(config.flySpeed,10,100)
+    if config.farmMode~="Nearest" and config.farmMode~="Random" then config.farmMode="Nearest" end
+    local function saveMM2()
+        _G.SebbiesMM2Settings=config
+        pcall(function() if type(writefile)=="function" then writefile(configName,HttpService:JSONEncode(config)) end end)
+    end
+    panel.Size=UDim2.new(0,370,0,505)
+    panel.Position=UDim2.new(0.5,-185,0.5,-252)
+    for _,item in ipairs(hitboxItems) do
+        local p=item.Position
+        item.Position=UDim2.new(p.X.Scale,p.X.Offset,p.Y.Scale,p.Y.Offset+57)
+    end
+    tab1.Position=UDim2.new(0,15,0,136)
+    tab2.Position=UDim2.new(0,190,0,136)
+    page.Position=UDim2.new(0,15,0,181)
+    local mainMM2=control("MM2",15,80,165)
+    local mainTraining=control("MM2 Training",190,80,165)
+    for _,b in ipairs({mainMM2,mainTraining}) do
+        b.Size=UDim2.new(0,165,0,46);b.TextSize=17;round(b)
+    end
+    local utilities=add("Frame",{Name="SebbiesMM2Utilities",BackgroundTransparency=1,
+        Position=UDim2.new(0,15,0,136),Size=UDim2.new(1,-30,0,333)},panel)
+    local scroll=add("ScrollingFrame",{Name="MM2Scroll",BackgroundTransparency=1,BorderSizePixel=0,
+        Size=UDim2.new(1,0,1,-31),CanvasSize=UDim2.new(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y,
+        ScrollBarThickness=4,ScrollBarImageColor3=accent},utilities)
+    add("UIPadding",{PaddingRight=UDim.new(0,7),PaddingBottom=UDim.new(0,8)},scroll)
+    add("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},scroll)
+    local status=add("TextLabel",{Text="Ready",BackgroundTransparency=1,TextColor3=muted,Font=Enum.Font.Gotham,
+        TextSize=11,TextTruncate=Enum.TextTruncate.AtEnd,TextXAlignment=Enum.TextXAlignment.Left,
+        Position=UDim2.new(0,0,1,-26),Size=UDim2.new(1,0,0,26)},utilities)
+    local function say(message) if status.Parent then status.Text=message end end
+    local function section(title)
+        add("TextLabel",{Text=title,TextColor3=muted,Font=Enum.Font.GothamBold,TextSize=11,
+            TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,Size=UDim2.new(1,0,0,22)},scroll)
+    end
+    local function row(height)
+        local r=add("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,height or 36)},scroll)
+        add("UIListLayout",{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},r)
+        return r
+    end
+    local function button(parent,title,width,fn)
+        local b=add("TextButton",{Text=title,BackgroundColor3=base,BorderSizePixel=0,
+            TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=12,
+            Size=UDim2.new(width or 1,-((width or 1)<1 and 3 or 0),1,0)},parent)
+        round(b)
+        if fn then b.MouseButton1Click:Connect(function()
+            local ok,err=pcall(fn)
+            if not ok then say("Unavailable: "..tostring(err):sub(1,70)) end
+        end) end
+        return b
+    end
+    local function action(title,fn) return button(row(),title,1,fn) end
+    local function toggle(title,key,onChange)
+        local b
+        local function refresh()
+            b.Text=title.."  |  "..(config[key] and "ON" or "OFF")
+            b.BackgroundColor3=config[key] and accent or base
+        end
+        b=action(title,function()
+            config[key]=not config[key]
+            if onChange then onChange(config[key]) end
+            refresh();saveMM2()
+        end)
+        refresh();return b,refresh
+    end
+    local function numberSetting(title,key,min,max)
+        local r=row()
+        add("TextLabel",{Text=title,Size=UDim2.new(0.58,-3,1,0),BackgroundTransparency=1,TextColor3=ink,
+            TextXAlignment=Enum.TextXAlignment.Left,Font=Enum.Font.Gotham,TextSize=12},r)
+        local field=add("TextBox",{Text=tostring(config[key]),ClearTextOnFocus=false,BackgroundColor3=base,
+            BorderSizePixel=0,Font=Enum.Font.GothamBold,TextColor3=ink,TextSize=13,Size=UDim2.new(0.42,-3,1,0)},r)
+        round(field)
+        field.FocusLost:Connect(function()
+            config[key]=math.clamp(tonumber(field.Text) or config[key],min,max)
+            field.Text=tostring(config[key]);saveMM2()
+        end)
+    end
+    local categoryTraining=false
+    local trainingPage=false
+    local function selectCategory(training)
+        categoryTraining=training
+        utilities.Visible=not training
+        tab1.Visible=training;tab2.Visible=training
+        mainMM2.BackgroundColor3=training and base or accent
+        mainTraining.BackgroundColor3=training and accent or base
+        if training then switchPage(trainingPage) else
+            for _,item in ipairs(hitboxItems) do item.Visible=false end
+            page.Visible=false
+            if subtitle then subtitle.Text="MM2 UTILITIES" end
+        end
+    end
+    tab1.MouseButton1Click:Connect(function() trainingPage=false end)
+    tab2.MouseButton1Click:Connect(function() trainingPage=true end)
+    mainMM2.MouseButton1Click:Connect(function() selectCategory(false) end)
+    mainTraining.MouseButton1Click:Connect(function() selectCategory(true) end)
+    selectCategory(false)
+
+    local running=true
+    local moveTween,moveTarget
+    local visitedCoins=setmetatable({},{__mode="k"})
+    local speedHumanoid,speedOriginal,jumpOriginal,jumpModeOriginal
+    local speedApplied,jumpApplied=false,false
+    local fly=false
+    local flyHumanoid,flyPlatform
+    local selectedPlayer
+    local spectating=false
+    local gunAdornment
+    local function localCharacter()
+        local char=me.Character
+        return char,char and char:FindFirstChild("HumanoidRootPart"),char and char:FindFirstChildOfClass("Humanoid")
+    end
+    local function stopMovement()
+        if moveTween then pcall(function() moveTween:Cancel() end) end
+        moveTween=nil;moveTarget=nil
+    end
+    local function objectPart(object)
+        if not object then return nil end
+        if object:IsA("BasePart") then return object end
+        if object:IsA("Model") and object.PrimaryPart then return object.PrimaryPart end
+        return object:FindFirstChildWhichIsA("BasePart",true)
+    end
+    local function findNamed(container,names)
+        if not container then return nil end
+        for _,name in ipairs(names) do
+            local obj=container:FindFirstChild(name,true)
+            if obj then return obj end
+        end
+    end
+    local function teleportTo(part)
+        local _,root,hum=localCharacter()
+        if not root or not hum or hum.Health<=0 or not part then return false end
+        stopMovement();root.CFrame=part.CFrame+Vector3.new(0,3,0)
+        root.AssemblyLinearVelocity=Vector3.zero
+        return true
+    end
+    local function lobbyPart()
+        local lobby=findNamed(workspace,{"Lobby","LobbyMap","LobbyArea"})
+        return objectPart(findNamed(lobby,{"SpawnLocation","LobbySpawn","Spawn","SpawnPoint"}))
+            or objectPart(lobby)
+    end
+    local function mapPart()
+        local map=findNamed(workspace,{"Map","CurrentMap","ActiveMap"})
+        if map then
+            local spawn=objectPart(findNamed(map,{"SpawnLocation","Spawn","PlayerSpawn","Spawns"}))
+            if spawn then return spawn end
+        end
+        local coinContainer=findNamed(workspace,{"CoinContainer","CoinContainer_Server"})
+        return objectPart(coinContainer) or objectPart(map)
+    end
+    local function droppedGun()
+        return objectPart(findNamed(workspace,{"GunDrop","DroppedGun","DroppedSheriffGun"}))
+    end
+    local function goLobby() say(teleportTo(lobbyPart()) and "Moved to lobby" or "Lobby destination not exposed") end
+    local function goMap() say(teleportTo(mapPart()) and "Moved to map" or "Map destination not exposed") end
+    section("ROUND / TELEPORT")
+    local teleportRow=row()
+    button(teleportRow,"Teleport lobby",0.5,goLobby)
+    button(teleportRow,"Teleport map",0.5,goMap)
+    action("Pick up dropped gun",function() say(teleportTo(droppedGun()) and "Moved to gun" or "No dropped gun found") end)
+    local _,refreshGun=toggle("Auto pick up gun","gun")
+    toggle("Dropped gun outline","gunOutline")
+    toggle("Return to lobby after round","returnLobby")
+    action("Reset own character",function()
+        local _,_,hum=localCharacter()
+        if hum then hum.Health=0;say("Reset requested") else say("No active character") end
+    end)
+    section("FARMING")
+    local _,refreshFarm=toggle("Auto coin farm","farm",function(on) if not on then stopMovement() end end)
+    local modeButton
+    modeButton=action("Farm mode: "..config.farmMode,function()
+        config.farmMode=config.farmMode=="Nearest" and "Random" or "Nearest"
+        modeButton.Text="Farm mode: "..config.farmMode;saveMM2()
+    end)
+    action("Stop automated movement",function() config.farm=false;config.gun=false;stopMovement();refreshFarm();refreshGun();saveMM2();say("Automated movement stopped") end)
+    section("PLAYER UTILITIES")
+    local choose=add("TextBox",{Text="",PlaceholderText="Player username / display name",
+        ClearTextOnFocus=false,BackgroundColor3=base,BorderSizePixel=0,TextColor3=ink,Font=Enum.Font.Gotham,
+        TextSize=12,Size=UDim2.new(1,0,0,36)},scroll);round(choose)
+    local function playerTarget()
+        local query=choose.Text:lower()
+        if query=="" then return nil end
+        for _,p in ipairs(players:GetPlayers()) do
+            if p~=me and (p.Name:lower()==query or p.DisplayName:lower()==query) then return p end
+        end
+        for _,p in ipairs(players:GetPlayers()) do
+            if p~=me and (p.Name:lower():find(query,1,true) or p.DisplayName:lower():find(query,1,true)) then return p end
+        end
+    end
+    action("Teleport to selected player",function()
+        local p=playerTarget();local root=p and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+        say(teleportTo(root) and ("Moved to @"..p.Name) or "Player not found")
+    end)
+    action("Spectate / stop spectating",function()
+        local camera=workspace.CurrentCamera
+        if not camera then return end
+        if spectating then
+            spectating=false;selectedPlayer=nil;local _,_,hum=localCharacter();if hum then camera.CameraSubject=hum end;say("Spectating off");return
+        end
+        local p=playerTarget()
+        local hum=p and p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+        if hum then selectedPlayer=p;spectating=true;camera.CameraSubject=hum;say("Spectating @"..p.Name) else say("Player not found") end
+    end)
+    toggle("Walk speed","speedOn")
+    numberSetting("Speed (0-150)","speed",0,150)
+    toggle("Jump power","jumpOn")
+    numberSetting("Jump power (0-200)","jump",0,200)
+    local flyButton
+    local function disableFly()
+        fly=false
+        if flyHumanoid and flyHumanoid.Parent then flyHumanoid.PlatformStand=flyPlatform end
+        flyHumanoid=nil
+        if flyButton then flyButton.Text="Fly  |  OFF";flyButton.BackgroundColor3=base end
+    end
+    flyButton=action("Fly  |  OFF",function()
+        if fly then disableFly();return end
+        fly=true;stopMovement();flyButton.Text="Fly  |  ON";flyButton.BackgroundColor3=accent;say("Fly: WASD, E up, Q down")
+    end)
+    numberSetting("Fly speed (10-100)","flySpeed",10,100)
+    section("SESSION")
+    action("Rejoin server",function()
+        local teleport=game:GetService("TeleportService")
+        teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
+    end)
+    -- Frame-level movement is limited to local character and is restored on stop.
+    local connection=RunService.Heartbeat:Connect(function()
+        if not running then return end
+        local _,root,hum=localCharacter()
+        if speedHumanoid~=hum then
+            if speedHumanoid and speedHumanoid.Parent then
+                if speedApplied then speedHumanoid.WalkSpeed=speedOriginal end
+                if jumpApplied then speedHumanoid.JumpPower=jumpOriginal;speedHumanoid.UseJumpPower=jumpModeOriginal end
+            end
+            speedHumanoid=hum;speedApplied=false;jumpApplied=false
+            if hum then speedOriginal=hum.WalkSpeed;jumpOriginal=hum.JumpPower;jumpModeOriginal=hum.UseJumpPower end
+        end
+        if hum then
+            if config.speedOn then
+                if not speedApplied then speedOriginal=hum.WalkSpeed end
+                speedApplied=true;hum.WalkSpeed=config.speed
+            elseif speedApplied then hum.WalkSpeed=speedOriginal;speedApplied=false end
+            if config.jumpOn then
+                if not jumpApplied then jumpOriginal=hum.JumpPower;jumpModeOriginal=hum.UseJumpPower end
+                jumpApplied=true;hum.UseJumpPower=true;hum.JumpPower=config.jump
+            elseif jumpApplied then hum.JumpPower=jumpOriginal;hum.UseJumpPower=jumpModeOriginal;jumpApplied=false end
+        end
+        if fly and root and hum and hum.Health>0 then
+            if flyHumanoid~=hum then
+                if flyHumanoid and flyHumanoid.Parent then flyHumanoid.PlatformStand=flyPlatform end
+                flyHumanoid=hum;flyPlatform=hum.PlatformStand
+            end
+            hum.PlatformStand=true
+            local direction=Vector3.zero
+            local camera=workspace.CurrentCamera
+            if camera and not Input:GetFocusedTextBox() then
+                local cf=camera.CFrame
+                if Input:IsKeyDown(Enum.KeyCode.W) then direction=direction+cf.LookVector end
+                if Input:IsKeyDown(Enum.KeyCode.S) then direction=direction-cf.LookVector end
+                if Input:IsKeyDown(Enum.KeyCode.A) then direction=direction-cf.RightVector end
+                if Input:IsKeyDown(Enum.KeyCode.D) then direction=direction+cf.RightVector end
+                if Input:IsKeyDown(Enum.KeyCode.E) then direction=direction+Vector3.yAxis end
+                if Input:IsKeyDown(Enum.KeyCode.Q) then direction=direction-Vector3.yAxis end
+            end
+            root.AssemblyLinearVelocity=direction.Magnitude>0 and direction.Unit*config.flySpeed or Vector3.zero
+            root.AssemblyAngularVelocity=Vector3.zero
+        elseif fly then disableFly() end
+    end)
+    local function nearestCoin(root)
+        local container=findNamed(workspace,{"CoinContainer","CoinContainer_Server"})
+        if not container then return nil end
+        local candidates={}
+        for _,part in ipairs(container:GetDescendants()) do
+            if part:IsA("BasePart") and part.Transparency<0.99 and (not visitedCoins[part] or os.clock()-visitedCoins[part]>5) then
+                local name=part.Name:lower()
+                local parentName=part.Parent and part.Parent.Name:lower() or ""
+                if name:find("coin",1,true) or name=="token" or (part.Parent~=container and parentName:find("coin",1,true)) then
+                    candidates[#candidates+1]=part
+                end
+            end
+        end
+        if #candidates==0 then return nil end
+        if config.farmMode=="Random" then return candidates[math.random(#candidates)] end
+        local best,dist
+        for _,part in ipairs(candidates) do
+            local d=(part.Position-root.Position).Magnitude
+            if not dist or d<dist then best=part;dist=d end
+        end
+        return best
+    end
+    local function moveTowards(root,target)
+        if moveTarget==target and moveTween and moveTween.PlaybackState==Enum.PlaybackState.Playing then return end
+        stopMovement()
+        if not target or not target.Parent then return end
+        moveTarget=target
+        local duration=math.clamp((target.Position-root.Position).Magnitude/20,0.1,10)
+        moveTween=TweenService:Create(root,TweenInfo.new(duration,Enum.EasingStyle.Linear),{CFrame=target.CFrame+Vector3.new(0,1.5,0)})
+        local tween=moveTween
+        tween.Completed:Connect(function(state)
+            if moveTween==tween and state==Enum.PlaybackState.Completed then visitedCoins[target]=os.clock() end
+        end)
+        tween:Play()
+    end
+    local lastLobby=inLobby()
+    task.spawn(function()
+        while running and panel.Parent do
+            pcall(function()
+                local _,root,hum=localCharacter()
+                local lobby=inLobby()
+                if lobby and not lastLobby and config.returnLobby then goLobby() end
+                lastLobby=lobby
+                local gun=droppedGun()
+                if config.gunOutline and gun then
+                    if not gunAdornment or gunAdornment.Adornee~=gun then
+                        if gunAdornment then gunAdornment:Destroy() end
+                        gunAdornment=add("SelectionBox",{Name="SebbiesGunOutline",Adornee=gun,Color3=neutral,
+                            LineThickness=0.035,SurfaceTransparency=1},overlays)
+                    end
+                elseif gunAdornment then gunAdornment:Destroy();gunAdornment=nil end
+                if root and hum and hum.Health>0 and not lobby and not fly then
+                    local target=(config.gun and gun) or (config.farm and nearestCoin(root))
+                    if target then moveTowards(root,target) elseif moveTween then stopMovement() end
+                elseif moveTween then stopMovement() end
+                if spectating then
+                    local target=selectedPlayer and selectedPlayer.Character and selectedPlayer.Character:FindFirstChildOfClass("Humanoid")
+                    if target and target.Health>0 and workspace.CurrentCamera then workspace.CurrentCamera.CameraSubject=target
+                    elseif not selectedPlayer or not selectedPlayer.Parent then
+                        spectating=false;selectedPlayer=nil;if hum and workspace.CurrentCamera then workspace.CurrentCamera.CameraSubject=hum end
+                    end
+                end
+            end)
+            task.wait(0.25)
+        end
+    end)
+    stopUtilities=function()
+        if not running then return end
+        running=false;stopMovement();disableFly();connection:Disconnect()
+        if speedHumanoid and speedHumanoid.Parent then
+            if speedApplied then speedHumanoid.WalkSpeed=speedOriginal end
+            if jumpApplied then speedHumanoid.JumpPower=jumpOriginal;speedHumanoid.UseJumpPower=jumpModeOriginal end
+        end
+        if gunAdornment then gunAdornment:Destroy() end
+        local _,_,hum=localCharacter()
+        if spectating and hum and workspace.CurrentCamera then workspace.CurrentCamera.CameraSubject=hum end
+    end
+end
+
 local function updateToggles()
     for _,item in ipairs({{hitboxToggle,showHitboxOutline},{namesToggle,showNames}}) do
         item[1].Text=item[2] and "ON" or "OFF"
@@ -681,6 +1046,7 @@ namesToggle.MouseButton1Click:Connect(function() showNames=not showNames;apply()
 local function cleanup()
     if not active then return end
     active=false
+    if stopUtilities then pcall(stopUtilities) end
     expansionEnabled=false
     for root in pairs(originalHitboxProperties) do restoreHitbox(root) end
     for player,record in pairs(records) do dispose(record);records[player]=nil end
