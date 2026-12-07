@@ -11,18 +11,21 @@ local function normalTransparency(value)
     return math.max(0, math.min(100, math.floor((finiteNumber(value) or 70) + 0.5)))
 end
 local savedSize, savedTransparency = 10, 70
-local showOutlines, showNames = false, false
+local showOutlines, showNames, showHitboxOutline = false, false, false
 local previous = _G.SebbiesSavedPreferences
 if type(previous) == "table" then
     savedSize = normalSize(previous.size)
     savedTransparency = normalTransparency(previous.transparency)
     showOutlines = previous.outlines == true
     showNames = previous.names == true
+    showHitboxOutline = previous.hitboxOutline == true
 end
 if type(readfile) == "function" then
     local ok, data = pcall(readfile, settingsFile)
     if ok and type(data) == "string" and #data <= 100 then
-        local size, transparency, outlines, names = data:match("^v2:(%d+):(%d+):([01]):([01])%s*$")
+        local size, transparency, outlines, names, hitboxOutline = data:match("^v3:(%d+):(%d+):([01]):([01]):([01])%s*$")
+        if not size then size, transparency, outlines, names = data:match("^v2:(%d+):(%d+):([01]):([01])%s*$") end
+        if hitboxOutline then showHitboxOutline = hitboxOutline == "1" end
         if not size then size, transparency = data:match("^v1:(%d+):(%d+)%s*$") end
         if outlines then showOutlines = outlines == "1"; showNames = names == "1" end
         if size and transparency then
@@ -35,237 +38,308 @@ local lastSaved
 local function savePreferences()
     local size = normalSize(_G.HeadSize)
     local transparency = normalTransparency((finiteNumber(_G.SebbiesHitboxTransparency) or 0.7) * 100)
-    _G.SebbiesSavedPreferences = {size = size, transparency = transparency, outlines = showOutlines, names = showNames}
-    local data = string.format("v2:%d:%d:%d:%d", size, transparency, showOutlines and 1 or 0, showNames and 1 or 0)
+    _G.SebbiesSavedPreferences = {size = size, transparency = transparency, outlines = showOutlines, names = showNames, hitboxOutline = showHitboxOutline}
+    local data = string.format("v3:%d:%d:%d:%d:%d", size, transparency, showOutlines and 1 or 0, showNames and 1 or 0, showHitboxOutline and 1 or 0)
     if data == lastSaved then return end
     if type(writefile) == "function" then
         local ok = pcall(writefile, settingsFile, data)
         if ok then lastSaved = data end
     end
 end
-local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\051\046\052" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new ( 0.5 , - 185 , 0.5 , - 177 ) for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\073\109\097\103\101\076\097\098\101\108" ) then v . Position = UDim2 . new ( 0 , 14 , 0 , 14 ) v . Size = UDim2 . new ( 0 , 43 , 0 , 43 ) end end if titleLabel then titleLabel . TextScaled = false titleLabel . TextSize = 22 titleLabel . Font = Enum . Font . GothamBold titleLabel . TextColor3 = ink titleLabel . TextXAlignment = Enum . TextXAlignment . Left titleLabel . Position = UDim2 . new ( 0 , 68 , 0 , 12 ) titleLabel . Size = UDim2 . new ( 1 , - 120 , 0 , 29 ) end if originalButton then originalButton . Position = UDim2 . new ( 0 , 15 , 0 , 88 ) originalButton . Size = UDim2 . new ( 1 , - 30 , 0 , 42 ) originalButton . Font = Enum . Font . GothamBold originalButton . TextSize = 18 originalButton . TextScaled = false originalButton . BorderSizePixel = 0 end if foot then foot . TextScaled = false foot . TextSize = 12 foot . Font = Enum . Font . Gotham foot . TextColor3 = muted foot . Position = UDim2 . new ( 0 , 12 , 0 , 290 ) foot . Size = UDim2 . new ( 1 , - 24 , 0 , 26 ) end local function control ( text , x , y , width ) return add ( "\084\101\120\116\066\117\116\116\111\110" , { Text = text , BackgroundColor3 = Color3 . fromRGB ( 38 , 54 , 76 ) , BorderSizePixel = 0 , TextColor3 = ink , Font = Enum . Font . GothamBold , TextSize = 18 , Position = UDim2 . new ( 0 , x , 0 , y ) , Size = UDim2 . new ( 0 , width , 0 , 34 ) } , panel ) end local function field ( text , x , y , width ) return add ( "\084\101\120\116\066\111\120" , { Text = text , BackgroundColor3 = Color3 . fromRGB ( 27 , 39 , 57 ) , BorderSizePixel = 0 , TextColor3 = ink , Font = Enum . Font . GothamBold , TextSize = 16 , ClearTextOnFocus = false , Position = UDim2 . new ( 0 , x , 0 , y ) , Size = UDim2 . new ( 0 , width , 0 , 34 ) } , panel ) end local minus = control ( "\045" , 15 , 138 , 80 ) local plus = control ( "\043" , 275 , 138 , 80 ) local sizeField = field ( tostring ( savedSize ) , 104 , 138 , 162 ) minus.Name="SebbiesSizeMinus"; plus.Name="SebbiesSizePlus"; sizeField.Name="SebbiesSizeValue"; local function setSize ( value ) local n = tonumber ( value ) if not n or n ~= n or n == math . huge or n == - math . huge then n = tonumber ( _G . HeadSize ) or 10 end n = math . max ( 5 , math . min ( 25 , math . floor ( n + 0.5 ) ) ) _G . HeadSize = n sizeField . Text = tostring ( n ) if originalButton then originalButton . Text = "\072\105\116\098\111\120\032\083\105\122\101\058\032" .. tostring ( n ) end savePreferences() end minus . MouseButton1Click : Connect ( function ( ) setSize ( ( tonumber ( _G . HeadSize ) or 10 ) - 1 ) end ) plus . MouseButton1Click : Connect ( function ( ) setSize ( ( tonumber ( _G . HeadSize ) or 10 ) + 1 ) end ) sizeField . FocusLost : Connect ( function ( ) setSize ( sizeField . Text ) end ) _G . SebbiesHitboxTransparency = savedTransparency / 100 add ( "\084\101\120\116\076\097\098\101\108" , { Text = "\072\073\084\066\079\088\032\084\082\065\078\083\080\065\082\069\078\067\089\032\032\040\037\041" , BackgroundTransparency = 1 , TextColor3 = muted , TextSize = 11 , Font = Enum . Font . GothamBold , TextXAlignment = Enum . TextXAlignment . Left , Position = UDim2 . new ( 0 , 15 , 0 , 184 ) , Size = UDim2 . new ( 1 , - 30 , 0 , 20 ) } , panel ) local tMinus = control ( "\045" , 15 , 211 , 80 ) local tPlus = control ( "\043" , 275 , 211 , 80 ) local transparencyField = field ( tostring(savedTransparency) , 104 , 211 , 162 ) tMinus.Name="SebbiesTransparencyMinus"; tPlus.Name="SebbiesTransparencyPlus"; transparencyField.Name="SebbiesTransparencyValue"; local function setTransparency ( value ) local n = tonumber ( value ) if not n or n ~= n or n == math . huge or n == - math . huge then n = ( _G . SebbiesHitboxTransparency or 0.7 ) * 100 end n = math . max ( 0 , math . min ( 100 , math . floor ( n + 0.5 ) ) ) _G . SebbiesHitboxTransparency = n / 100 transparencyField . Text = tostring ( n ) savePreferences() end tMinus . MouseButton1Click : Connect ( function ( ) setTransparency ( ( _G . SebbiesHitboxTransparency or 0.7 ) * 100 - 5 ) end ) tPlus . MouseButton1Click : Connect ( function ( ) setTransparency ( ( _G . SebbiesHitboxTransparency or 0.7 ) * 100 + 5 ) end ) transparencyField . FocusLost : Connect ( function ( ) setTransparency ( transparencyField . Text ) end ) setSize(savedSize) setTransparency(savedTransparency) if originalButton then pcall(function() originalButton : GetPropertyChangedSignal ( "\084\101\120\116" ) : Connect ( function ( ) if not sizeField : IsFocused ( ) then sizeField . Text = tostring ( _G . HeadSize or 10 ) end savePreferences() end ) end) originalButton.MouseButton1Click:Connect(function() task.defer(function() if panel.Parent then savePreferences() end end) end) end local readout=add("TextLabel",{Name="SebbiesPhysicalReadout",Text="Local physics: waiting for target",TextColor3=muted,TextSize=12,Font=Enum.Font.Gotham,BackgroundTransparency=1,Position=UDim2.new(0,12,0,253),Size=UDim2.new(1,-24,0,28)},panel); local lastRead=0; _G.SebbiesHitboxReadout=function(root) if not panel.Parent then return end local now=os.clock() if now-lastRead<0.25 then return end lastRead=now local ok,extents=pcall(function()return root.ExtentsSize end) local size=root.Size local physical=(ok and extents) and string.format("%.1f",extents.X) or "N/A" readout.Text=string.format("Local size: %.1f  /  Physics: %s  /  Query: %s",size.X,physical,tostring(root.CanQuery)) end; local close = add ( "\084\101\120\116\066\117\116\116\111\110" , { Name = "\083\101\098\098\105\101\115\067\108\111\115\101" , Text = "\088" , BackgroundColor3 = Color3 . fromRGB ( 39 , 53 , 74 ) , BorderSizePixel = 0 , Font = Enum . Font . GothamBold , TextSize = 15 , TextColor3 = ink , Position = UDim2 . new ( 1 , - 44 , 0 , 14 ) , Size = UDim2 . new ( 0 , 30 , 0 , 30 ) } , panel ) local function toggle(open) panel.Visible = open end
+local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\051\046\054" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
+local function installSebbiesLogo(logo)
+    -- Embedded image supplied by the user, displayed at the native 43 px logo size.
+    -- The image label itself is retained so the original rotation animation is unchanged.
+    local width, height = 43, 43
+    local palette = "\251\250\237\234\224\201\217\200\189\202\201\198\208\193\182\201\192\187\197\193\191\210\183\168\201\188\179\196\187\180\193\185\178\188\183\175\208\176\159\208\168\142\195\173\156\187\176\169\186\171\162\188\167\157\183\173\166\179\170\163\180\168\160\179\165\155\172\165\155\204\158\136\194\157\132\187\158\142\176\162\155\176\157\144\194\144\124\181\142\123\175\145\125\174\138\116\168\158\151\169\153\149\158\152\150\166\151\141\154\147\133\167\140\123\164\133\114\145\138\130\129\136\135\180\127\107\168\127\110\172\115\105\158\126\107\158\114\094\144\123\109\146\117\106\130\122\120\143\111\093\130\111\102\178\091\085\159\092\086\147\097\087\150\084\081\134\103\083\125\103\086\133\099\082\131\091\087\130\088\066\111\124\144\114\124\107\113\111\111\120\104\096\118\099\089\112\099\088\093\115\153\077\111\083\066\111\073\078\101\095\062\099\070\116\092\077\101\091\087\115\084\073\101\085\074\092\087\087\090\082\077\088\081\074\064\090\066\051\086\057\167\072\068\151\072\064\141\072\065\160\057\058\148\055\051\138\051\050\120\075\068\120\068\065\118\061\058\115\052\049\141\044\043\133\043\041\137\038\037\122\042\040\112\044\041\121\036\035\130\033\033\112\033\032\126\024\024\112\025\025\103\075\063\103\069\063\090\076\067\102\065\058\089\065\055\081\076\072\079\070\062\073\069\064\049\072\049\096\056\050\084\058\053\064\059\049\060\049\044\101\035\033\062\039\036\104\023\022\086\019\018\029\066\037\016\054\028\013\049\024\020\035\026\025\027\032\018\027\043\020\023\026\010\018\024\007\017\023\003\013\020\001\008\017"
+    local pixels = "\122\122\122\122\125\127\110\059\125\127\075\107\114\109\127\124\126\121\089\083\052\048\112\121\107\031\101\101\058\049\101\071\052\058\114\124\125\124\124\122\122\122\122\122\122\122\122\125\126\121\103\105\121\101\121\110\109\127\124\127\114\104\087\101\086\043\072\043\037\055\012\007\029\073\054\054\121\112\123\125\125\125\122\122\122\122\122\122\122\122\125\125\127\112\086\043\082\126\123\121\125\125\124\087\045\078\074\048\051\013\029\044\044\013\013\028\046\044\056\123\080\112\126\124\125\122\122\122\122\122\122\122\122\125\125\126\120\120\111\080\121\126\126\126\127\125\063\024\045\101\082\044\031\013\047\049\038\044\025\052\053\055\114\058\112\126\124\125\122\122\122\122\122\122\122\122\126\126\127\109\109\125\046\075\126\114\113\088\082\045\001\007\027\028\045\030\029\047\038\038\044\037\031\041\037\121\127\126\125\125\125\122\122\122\122\122\122\122\122\121\121\123\058\052\114\057\058\097\081\045\047\055\044\024\007\028\041\037\024\038\031\024\044\044\031\038\044\047\112\124\121\123\123\123\122\122\122\122\122\122\122\122\104\104\103\100\074\100\050\081\045\055\071\104\114\121\114\073\059\057\044\024\044\031\024\031\031\024\030\044\042\071\103\104\104\104\104\122\122\122\122\122\122\122\122\104\104\103\103\103\110\087\045\059\073\100\110\100\110\110\073\100\086\030\031\031\023\013\024\031\024\024\053\045\057\101\101\103\101\103\122\122\122\122\122\122\122\122\067\067\067\067\078\061\043\088\074\073\100\055\045\057\100\055\055\103\042\030\029\013\024\029\029\029\024\043\045\059\101\104\104\104\104\122\122\122\122\122\122\122\122\067\067\068\067\068\055\023\094\074\071\055\042\042\045\049\047\049\094\053\047\049\031\024\042\031\042\031\051\041\111\111\111\111\111\111\122\122\122\122\122\122\122\122\070\070\070\067\067\059\045\089\071\055\059\055\049\044\013\038\086\093\082\056\057\114\112\104\028\031\044\084\044\117\117\117\117\117\117\122\122\122\122\122\122\122\122\070\070\070\067\067\059\041\081\059\055\073\049\025\004\007\025\087\091\081\049\042\051\080\045\023\028\043\109\078\079\079\078\079\079\079\122\122\122\122\122\122\122\122\078\078\070\070\070\109\041\080\059\046\017\014\065\102\074\012\057\097\084\052\037\041\041\028\031\081\083\083\051\051\051\080\100\079\078\122\122\122\122\122\122\122\122\070\079\108\108\108\079\031\081\049\049\025\012\101\080\037\007\103\116\091\081\019\027\030\011\038\098\096\095\083\084\084\092\103\070\070\122\122\122\122\122\122\122\122\079\078\070\078\079\079\102\100\055\055\037\025\012\023\030\088\113\115\092\098\043\003\003\009\084\098\098\115\093\085\090\092\088\068\067\122\122\122\122\122\122\122\122\108\078\070\070\070\070\074\100\100\057\058\044\014\029\094\094\089\089\052\085\054\003\005\016\092\085\082\099\084\081\081\083\082\072\071\122\122\122\122\122\122\122\122\117\117\117\117\108\108\074\086\082\100\086\044\025\017\082\095\088\086\027\042\052\003\009\018\054\042\037\089\043\042\031\029\037\065\065\122\122\122\122\122\122\122\122\117\118\119\117\118\108\100\083\082\104\104\073\034\035\085\091\093\058\011\037\052\003\006\020\081\009\033\058\033\017\016\015\030\071\065\122\122\122\122\122\122\122\122\118\118\118\108\108\110\058\088\109\104\103\082\010\015\043\029\053\056\031\052\054\003\006\016\081\031\037\088\042\031\031\029\053\065\065\122\122\122\122\122\122\122\122\117\117\118\117\100\100\036\071\073\073\046\043\006\015\029\035\047\049\054\054\054\006\006\016\084\045\052\094\082\054\052\054\082\065\065\122\122\122\122\122\122\122\122\118\119\119\108\111\057\057\055\057\071\030\051\003\016\051\059\087\082\090\090\054\006\006\016\090\081\085\115\093\085\085\092\091\064\064\122\122\122\122\122\122\122\122\118\119\118\106\104\087\059\049\110\109\052\051\006\035\051\094\116\097\092\096\054\006\006\018\085\092\096\116\095\085\091\090\090\064\065\122\122\122\122\122\122\122\122\119\118\118\118\104\095\089\073\100\109\085\080\004\023\092\113\115\097\090\090\054\006\003\026\051\051\096\115\096\085\085\090\090\071\065\122\122\122\122\122\122\122\122\118\119\119\119\110\095\106\114\110\073\095\083\004\028\092\113\113\093\087\082\045\003\001\007\023\028\084\113\097\091\085\090\091\056\063\122\122\122\122\122\122\122\122\119\118\118\119\057\086\066\069\111\089\096\051\004\028\098\093\101\064\057\057\037\000\000\000\001\002\051\113\115\095\091\092\090\064\064\122\122\122\122\122\122\122\122\119\119\119\108\082\101\034\060\113\115\116\088\036\058\116\093\052\066\050\063\060\000\000\000\000\000\013\030\045\087\059\054\052\064\064\122\122\122\122\122\122\122\122\125\119\119\108\059\104\060\062\080\054\053\033\011\021\017\026\018\060\060\060\066\000\000\000\000\000\028\055\061\075\063\047\050\064\064\122\122\122\122\122\122\122\122\079\079\068\019\017\061\060\034\015\011\009\011\016\018\021\021\014\040\066\040\048\001\002\007\001\013\080\109\068\107\072\064\063\050\063\122\122\122\122\122\122\122\122\067\068\039\007\035\039\060\040\037\035\027\027\027\027\014\014\012\032\066\048\042\029\028\043\012\028\090\089\068\111\109\064\056\063\063\122\122\122\122\122\122\122\122\068\068\061\027\061\048\066\062\039\014\014\014\014\025\012\012\007\021\072\053\052\054\054\082\052\081\090\094\068\074\073\064\063\064\063\122\122\122\122\122\122\122\122\068\068\067\061\067\060\066\066\048\025\014\014\014\027\007\008\003\015\089\082\082\089\088\089\093\091\092\094\065\050\050\050\050\050\050\122\122\122\122\122\122\122\122\061\061\062\072\072\040\066\066\060\015\009\006\006\022\003\003\003\015\094\093\094\097\113\113\097\095\096\097\107\107\105\105\105\105\076\122\122\122\122\122\122\122\122\107\111\111\111\107\060\060\066\060\011\009\005\009\034\009\010\018\022\094\099\097\099\089\109\115\095\096\097\102\072\072\076\077\105\105\122\122\122\122\122\122\122\122\063\050\048\035\035\040\066\066\040\021\020\020\022\039\022\019\011\010\089\099\097\115\082\087\099\092\092\095\038\033\021\021\021\032\034\122\122\122\122\122\122\122\122\008\016\021\032\035\036\040\034\018\020\018\015\015\039\011\004\004\010\094\099\097\115\087\101\099\096\092\099\047\020\026\027\021\016\017\122\122\122\122\122\122\122\122\016\032\035\033\032\035\039\021\010\005\005\004\008\039\010\005\005\011\094\098\097\115\088\074\115\095\096\099\050\033\033\035\033\021\021\122\122\122\122\122\122\122\122\019\026\026\020\032\026\035\020\010\005\008\005\010\039\010\005\005\011\094\099\097\115\103\074\115\095\096\098\058\036\035\035\035\026\027\122\122\122\122\122\122\122\122\016\020\026\018\015\019\039\022\009\005\008\005\011\039\011\008\009\019\113\115\097\115\104\106\115\099\098\099\086\039\036\026\021\021\036\122\122\122\122\122\122\122\122\021\018\011\005\032\034\039\018\010\005\008\005\011\039\015\015\019\032\073\088\113\116\077\110\113\088\088\097\101\039\048\036\022\016\026\122\122\122\122\122\122\122\122\016\011\026\016\020\036\048\022\009\008\009\009\020\048\019\022\036\048\075\062\075\107\105\107\072\062\062\062\072\062\062\048\036\032\016\122\122\122\122\122\122\122\122\026\020\026\033\026\035\062\039\015\022\022\019\032\075\048\072\107\107\107\106\105\105\105\105\107\111\106\077\076\072\065\062\048\036\039\122\122\122\122\122\122\122\122\016\016\026\026\033\033\039\062\032\034\036\039\048\107\107\107\105\105\105\105\076\105\105\105\105\105\105\076\076\077\074\075\072\062\048\122\122\122\122\122\122\122\122\015\026\026\033\034\036\039\062\048\062\075\076\105\105\076\076\077\077\077\076\076\105\105\077\105\105\106\077\075\076\076\077\075\072\063\122\122\122\122"
+    logo.Image = ""
+    logo.BackgroundTransparency = 1
+    logo.ImageColor3 = Color3.new(1,1,1)
+    logo.ImageTransparency = 0
+    logo.ImageRectOffset = Vector2.new(0,0)
+    logo.ImageRectSize = Vector2.new(0,0)
+    local editable
+    local ok = pcall(function()
+        editable = game:GetService("AssetService"):CreateEditableImage({Size=Vector2.new(width,height)})
+        assert(editable, "EditableImage not available")
+        local rgba = buffer.create(width*height*4)
+        for i=1,#pixels do
+            local p = pixels:byte(i)*3+1
+            local r,g,b = palette:byte(p,p+2)
+            local offset = (i-1)*4
+            buffer.writeu8(rgba,offset,r)
+            buffer.writeu8(rgba,offset+1,g)
+            buffer.writeu8(rgba,offset+2,b)
+            buffer.writeu8(rgba,offset+3,255)
+        end
+        editable:WritePixelsBuffer(Vector2.new(0,0),Vector2.new(width,height),rgba)
+        logo.ImageContent = Content.fromObject(editable)
+    end)
+    if ok then
+        logo.Destroying:Connect(function() pcall(function() editable:Destroy() end) end)
+        return
+    end
+    if editable then pcall(function() editable:Destroy() end) end
+    -- If runtime images are restricted, render the same embedded picture with
+    -- small colored GUI rectangles; no external image URL or asset upload required.
+    local holder=add("Frame",{Name="SebbiesEmbeddedLogo",BackgroundTransparency=1,BorderSizePixel=0,
+        Size=UDim2.fromScale(1,1),ZIndex=logo.ZIndex},logo)
+    for y=0,height-1 do
+        local x=0
+        while x<width do
+            local id=pixels:byte(y*width+x+1)
+            local last=x+1
+            while last<width and pixels:byte(y*width+last+1)==id do last=last+1 end
+            local p=id*3+1
+            local r,g,b=palette:byte(p,p+2)
+            add("Frame",{Name="Pixel",BackgroundColor3=Color3.fromRGB(r,g,b),BorderSizePixel=0,
+                Position=UDim2.fromScale(x/width,y/height),Size=UDim2.fromScale((last-x)/width,1/height),
+                ZIndex=logo.ZIndex+1},holder)
+            x=last
+        end
+    end
+end
+
+panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new ( 0.5 , - 185 , 0.5 , - 177 ) for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\073\109\097\103\101\076\097\098\101\108" ) then v . Position = UDim2 . new ( 0 , 14 , 0 , 14 ) v . Size = UDim2 . new ( 0 , 43 , 0 , 43 ) installSebbiesLogo(v) end end if titleLabel then titleLabel . TextScaled = false titleLabel . TextSize = 22 titleLabel . Font = Enum . Font . GothamBold titleLabel . TextColor3 = ink titleLabel . TextXAlignment = Enum . TextXAlignment . Left titleLabel . Position = UDim2 . new ( 0 , 68 , 0 , 12 ) titleLabel . Size = UDim2 . new ( 1 , - 120 , 0 , 29 ) end if originalButton then originalButton . Position = UDim2 . new ( 0 , 15 , 0 , 88 ) originalButton . Size = UDim2 . new ( 1 , - 30 , 0 , 42 ) originalButton . Font = Enum . Font . GothamBold originalButton . TextSize = 18 originalButton . TextScaled = false originalButton . BorderSizePixel = 0 end if foot then foot . TextScaled = false foot . TextSize = 12 foot . Font = Enum . Font . Gotham foot . TextColor3 = muted foot . Position = UDim2 . new ( 0 , 12 , 0 , 290 ) foot . Size = UDim2 . new ( 1 , - 24 , 0 , 26 ) end local function control ( text , x , y , width ) return add ( "\084\101\120\116\066\117\116\116\111\110" , { Text = text , BackgroundColor3 = Color3 . fromRGB ( 38 , 54 , 76 ) , BorderSizePixel = 0 , TextColor3 = ink , Font = Enum . Font . GothamBold , TextSize = 18 , Position = UDim2 . new ( 0 , x , 0 , y ) , Size = UDim2 . new ( 0 , width , 0 , 34 ) } , panel ) end local function field ( text , x , y , width ) return add ( "\084\101\120\116\066\111\120" , { Text = text , BackgroundColor3 = Color3 . fromRGB ( 27 , 39 , 57 ) , BorderSizePixel = 0 , TextColor3 = ink , Font = Enum . Font . GothamBold , TextSize = 16 , ClearTextOnFocus = false , Position = UDim2 . new ( 0 , x , 0 , y ) , Size = UDim2 . new ( 0 , width , 0 , 34 ) } , panel ) end local minus = control ( "\045" , 15 , 138 , 80 ) local plus = control ( "\043" , 275 , 138 , 80 ) local sizeField = field ( tostring ( savedSize ) , 104 , 138 , 162 ) minus.Name="SebbiesSizeMinus"; plus.Name="SebbiesSizePlus"; sizeField.Name="SebbiesSizeValue"; local function setSize ( value ) local n = tonumber ( value ) if not n or n ~= n or n == math . huge or n == - math . huge then n = tonumber ( _G . HeadSize ) or 10 end n = math . max ( 5 , math . min ( 25 , math . floor ( n + 0.5 ) ) ) _G . HeadSize = n sizeField . Text = tostring ( n ) if originalButton then originalButton . Text = "\072\105\116\098\111\120\032\083\105\122\101\058\032" .. tostring ( n ) end savePreferences() end minus . MouseButton1Click : Connect ( function ( ) setSize ( ( tonumber ( _G . HeadSize ) or 10 ) - 1 ) end ) plus . MouseButton1Click : Connect ( function ( ) setSize ( ( tonumber ( _G . HeadSize ) or 10 ) + 1 ) end ) sizeField . FocusLost : Connect ( function ( ) setSize ( sizeField . Text ) end ) _G . SebbiesHitboxTransparency = savedTransparency / 100 add ( "\084\101\120\116\076\097\098\101\108" , { Text = "\072\073\084\066\079\088\032\084\082\065\078\083\080\065\082\069\078\067\089\032\032\040\037\041" , BackgroundTransparency = 1 , TextColor3 = muted , TextSize = 11 , Font = Enum . Font . GothamBold , TextXAlignment = Enum . TextXAlignment . Left , Position = UDim2 . new ( 0 , 15 , 0 , 184 ) , Size = UDim2 . new ( 1 , - 30 , 0 , 20 ) } , panel ) local tMinus = control ( "\045" , 15 , 211 , 80 ) local tPlus = control ( "\043" , 275 , 211 , 80 ) local transparencyField = field ( tostring(savedTransparency) , 104 , 211 , 162 ) tMinus.Name="SebbiesTransparencyMinus"; tPlus.Name="SebbiesTransparencyPlus"; transparencyField.Name="SebbiesTransparencyValue"; local function setTransparency ( value ) local n = tonumber ( value ) if not n or n ~= n or n == math . huge or n == - math . huge then n = ( _G . SebbiesHitboxTransparency or 0.7 ) * 100 end n = math . max ( 0 , math . min ( 100 , math . floor ( n + 0.5 ) ) ) _G . SebbiesHitboxTransparency = n / 100 transparencyField . Text = tostring ( n ) savePreferences() end tMinus . MouseButton1Click : Connect ( function ( ) setTransparency ( ( _G . SebbiesHitboxTransparency or 0.7 ) * 100 - 5 ) end ) tPlus . MouseButton1Click : Connect ( function ( ) setTransparency ( ( _G . SebbiesHitboxTransparency or 0.7 ) * 100 + 5 ) end ) transparencyField . FocusLost : Connect ( function ( ) setTransparency ( transparencyField . Text ) end ) setSize(savedSize) setTransparency(savedTransparency) if originalButton then pcall(function() originalButton : GetPropertyChangedSignal ( "\084\101\120\116" ) : Connect ( function ( ) if not sizeField : IsFocused ( ) then sizeField . Text = tostring ( _G . HeadSize or 10 ) end savePreferences() end ) end) originalButton.MouseButton1Click:Connect(function() task.defer(function() if panel.Parent then savePreferences() end end) end) end local readout=add("TextLabel",{Name="SebbiesPhysicalReadout",Text="Local physics: waiting for target",TextColor3=muted,TextSize=12,Font=Enum.Font.Gotham,BackgroundTransparency=1,Position=UDim2.new(0,12,0,253),Size=UDim2.new(1,-24,0,28)},panel); local lastRead=0; _G.SebbiesHitboxReadout=function(root) if not panel.Parent then return end local now=os.clock() if now-lastRead<0.25 then return end lastRead=now local ok,extents=pcall(function()return root.ExtentsSize end) local size=root.Size local physical=(ok and extents) and string.format("%.1f",extents.X) or "N/A" readout.Text=string.format("Local size: %.1f  /  Physics: %s  /  Query: %s",size.X,physical,tostring(root.CanQuery)) end; local close = add ( "\084\101\120\116\066\117\116\116\111\110" , { Name = "\083\101\098\098\105\101\115\067\108\111\115\101" , Text = "\088" , BackgroundColor3 = Color3 . fromRGB ( 39 , 53 , 74 ) , BorderSizePixel = 0 , Font = Enum . Font . GothamBold , TextSize = 15 , TextColor3 = ink , Position = UDim2 . new ( 1 , - 44 , 0 , 14 ) , Size = UDim2 . new ( 0 , 30 , 0 , 30 ) } , panel ) local function toggle(open) panel.Visible = open end
 close.MouseButton1Click:Connect(function() toggle(false) end)
 local keybind = game : GetService ( "\085\115\101\114\073\110\112\117\116\083\101\114\118\105\099\101" ) . InputBegan : Connect ( function ( key ) if key . KeyCode == Enum . KeyCode . LeftControl or key . KeyCode == Enum . KeyCode . RightControl then if panel . Parent then toggle ( not panel . Visible ) end end end ) panel . AncestryChanged : Connect ( function ( _ , parent ) if not parent then keybind : Disconnect ( ) end end ) add ( "\084\101\120\116\076\097\098\101\108" , { Name = "\083\101\098\098\105\101\115\083\117\098\116\105\116\108\101" , Text = "\072\073\084\066\079\088\032\067\079\078\084\082\079\076" , BackgroundTransparency = 1 , TextColor3 = muted , TextSize = 10 , Font = Enum . Font . GothamBold , TextXAlignment = Enum . TextXAlignment . Left , Position = UDim2 . new ( 0 , 69 , 0 , 42 ) , Size = UDim2 . new ( 1 , - 125 , 0 , 16 ) } , panel ) add ( "\070\114\097\109\101" , { Name = "\083\101\098\098\105\101\115\068\105\118\105\100\101\114" , BackgroundColor3 = Color3 . fromRGB ( 47 , 65 , 91 ) , BorderSizePixel = 0 , Position = UDim2 . new ( 0 , 15 , 0 , 72 ) , Size = UDim2 . new ( 1 , - 30 , 0 , 1 ) } , panel ) add ( "\084\101\120\116\076\097\098\101\108" , { Name = "\083\101\098\098\105\101\115\072\111\116\107\101\121" , Text = "\067\084\082\076\032\032\124\032\032\084\079\071\071\076\069\032\077\069\078\085" , BackgroundTransparency = 1 , TextColor3 = muted , TextSize = 10 , Font = Enum . Font . GothamBold , Position = UDim2 . new ( 0 , 12 , 1 , - 31 ) , Size = UDim2 . new ( 1 , - 24 , 0 , 20 ) } , panel ) pcall ( function ( ) for _ , v in ipairs ( { panel , originalButton , close , minus , plus , sizeField , tMinus , tPlus , transparencyField } ) do add ( "\085\073\067\111\114\110\101\114" , { CornerRadius = UDim . new ( 0 , 10 ) } , v ) end add ( "\085\073\083\116\114\111\107\101" , { Color = accent , Transparency = 0.35 , Thickness = 1.5 } , panel ) end ) 
--- Additional player display page.
+-- Players page: independent body, hitbox and name displays.
 local players = game:GetService("Players")
+local runService = game:GetService("RunService")
 local me = players.LocalPlayer
-local targetId
 local records = {}
 local active = true
-local gold = Color3.fromRGB(255, 209, 83)
-local green = Color3.fromRGB(64, 220, 142)
-local red = Color3.fromRGB(255, 96, 105)
-local neutral = Color3.fromRGB(112, 185, 255)
-local base = Color3.fromRGB(38, 54, 76)
-local function round(obj, radius)
-    add("UICorner", {CornerRadius = UDim.new(0, radius or 8)}, obj)
+local green = Color3.fromRGB(64,220,142)
+local red = Color3.fromRGB(255,96,105)
+local neutral = Color3.fromRGB(112,185,255)
+local base = Color3.fromRGB(38,54,76)
+local function round(obj,radius)
+    add("UICorner",{CornerRadius=UDim.new(0,radius or 8)},obj)
 end
 local oldCleanup = _G.SebbiesPlayerDisplayCleanup
-if type(oldCleanup) == "function" then pcall(oldCleanup) end
-panel.Size = UDim2.new(0, 370, 0, 400)
-panel.Position = UDim2.new(0.5, -185, 0.5, -200)
-local hitboxItems = {}
-for _, item in ipairs(panel:GetChildren()) do
-    if item:IsA("GuiObject") and item ~= titleLabel and item ~= close
-        and not item:IsA("ImageLabel")
-        and item.Name ~= "SebbiesSubtitle"
-        and item.Name ~= "SebbiesDivider"
-        and item.Name ~= "SebbiesHotkey" then
-        local pos = item.Position
-        item.Position = UDim2.new(pos.X.Scale, pos.X.Offset, pos.Y.Scale, pos.Y.Offset + 40)
-        hitboxItems[#hitboxItems + 1] = item
+if type(oldCleanup)=="function" then pcall(oldCleanup) end
+local overlays = add("Folder",{Name="SebbiesVisualOverlays"},workspace)
+panel.Size=UDim2.new(0,370,0,400)
+panel.Position=UDim2.new(0.5,-185,0.5,-200)
+local hitboxItems={}
+for _,item in ipairs(panel:GetChildren()) do
+    if item:IsA("GuiObject") and item~=titleLabel and item~=close and not item:IsA("ImageLabel")
+        and item.Name~="SebbiesSubtitle" and item.Name~="SebbiesDivider" and item.Name~="SebbiesHotkey" then
+        local pos=item.Position
+        item.Position=UDim2.new(pos.X.Scale,pos.X.Offset,pos.Y.Scale,pos.Y.Offset+40)
+        hitboxItems[#hitboxItems+1]=item
     end
 end
-local tab1 = control("Hitbox", 15, 80, 165)
-local tab2 = control("Players >", 190, 80, 165)
-round(tab1); round(tab2)
-tab1.TextSize = 14
-tab2.TextSize = 14
-local page = add("Frame", {
-    Name = "SebbiesPlayersPage", BackgroundTransparency = 1,
-    Position = UDim2.new(0,15,0,124), Size = UDim2.new(1,-30,0,238),
-    Visible = false
-}, panel)
-local function button(text, x, y, w, h, parent)
-    local obj = add("TextButton", {
-        Text = text, Position = UDim2.new(0,x,0,y), Size = UDim2.new(0,w,0,h),
-        BackgroundColor3 = base, BorderSizePixel = 0, TextColor3 = ink,
-        Font = Enum.Font.GothamBold, TextSize = 13, AutoButtonColor = true
-    }, parent or page)
-    round(obj)
-    return obj
+local tab1=control("Hitbox",15,80,165)
+local tab2=control("Players >",190,80,165)
+round(tab1);round(tab2);tab1.TextSize=14;tab2.TextSize=14
+local page=add("Frame",{Name="SebbiesPlayersPage",BackgroundTransparency=1,
+    Position=UDim2.new(0,15,0,124),Size=UDim2.new(1,-30,0,238),Visible=false},panel)
+local function option(y,title,detail)
+    local row=add("Frame",{BackgroundColor3=Color3.fromRGB(27,39,57),BorderSizePixel=0,
+        Position=UDim2.new(0,0,0,y),Size=UDim2.new(1,0,0,62)},page)
+    round(row)
+    add("TextLabel",{Text=title,BackgroundTransparency=1,TextColor3=ink,
+        Font=Enum.Font.GothamBold,TextSize=14,TextXAlignment=Enum.TextXAlignment.Left,
+        Position=UDim2.new(0,12,0,9),Size=UDim2.new(1,-105,0,20)},row)
+    add("TextLabel",{Text=detail,BackgroundTransparency=1,TextColor3=muted,
+        Font=Enum.Font.Gotham,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,
+        Position=UDim2.new(0,12,0,32),Size=UDim2.new(1,-105,0,18)},row)
+    local toggle=add("TextButton",{BackgroundColor3=base,BorderSizePixel=0,TextColor3=ink,
+        Font=Enum.Font.GothamBold,TextSize=13,Position=UDim2.new(1,-82,0,14),
+        Size=UDim2.new(0,70,0,34)},row)
+    round(toggle)
+    return toggle
 end
-local outlineToggle = button("", 0,0,165,34)
-local namesToggle = button("", 175,0,165,34)
-local description = add("TextLabel", {
-    BackgroundTransparency = 1, Text = "SELECT PLAYER  |  GOLD = TARGET",
-    TextColor3 = muted, Font = Enum.Font.GothamBold, TextSize = 11,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    Position = UDim2.new(0,0,0,42), Size = UDim2.new(0,240,0,22)
-}, page)
-local clear = button("Clear", 260,39,80,26)
-local list = add("ScrollingFrame", {
-    BackgroundColor3 = Color3.fromRGB(24,35,52), BorderSizePixel = 0,
-    Position = UDim2.new(0,0,0,70), Size = UDim2.new(1,0,0,133),
-    CanvasSize = UDim2.new(0,0,0,0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    ScrollBarThickness = 4, ScrollBarImageColor3 = accent
-}, page)
-round(list)
-add("UIPadding", {PaddingTop=UDim.new(0,4),PaddingBottom=UDim.new(0,4),
-    PaddingLeft=UDim.new(0,4),PaddingRight=UDim.new(0,7)}, list)
-add("UIListLayout", {Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder}, list)
-local status = add("TextLabel", {
-    BackgroundTransparency=1, Text="", Font=Enum.Font.Gotham, TextSize=12,
-    TextColor3=muted, TextXAlignment=Enum.TextXAlignment.Left,
-    TextTruncate=Enum.TextTruncate.AtEnd, Position=UDim2.new(0,0,0,210),
-    Size=UDim2.new(1,0,0,23)
-},page)
-local subtitle = panel:FindFirstChild("SebbiesSubtitle")
+local outlineToggle=option(0,"Character outline","Body and accessories only")
+local hitboxToggle=option(70,"Hitbox outline","Separate box outline")
+local namesToggle=option(140,"Player names","Display names above characters")
+add("TextLabel",{Text="TEAM COLORS  |  GREEN / RED",BackgroundTransparency=1,TextColor3=muted,
+    Font=Enum.Font.GothamBold,TextSize=10,Position=UDim2.new(0,0,0,210),Size=UDim2.new(1,0,0,22)},page)
+local subtitle=panel:FindFirstChild("SebbiesSubtitle")
 local function switchPage(second)
-    for _, item in ipairs(hitboxItems) do
-        if item.Parent == panel then item.Visible = not second end
-    end
-    page.Visible = second
-    tab1.BackgroundColor3 = second and base or accent
-    tab2.BackgroundColor3 = second and accent or base
-    if subtitle then subtitle.Text = second and "PLAYER DISPLAY" or "HITBOX CONTROL" end
+    for _,item in ipairs(hitboxItems) do if item.Parent==panel then item.Visible=not second end end
+    page.Visible=second
+    tab1.BackgroundColor3=second and base or accent
+    tab2.BackgroundColor3=second and accent or base
+    if subtitle then subtitle.Text=second and "PLAYER DISPLAY" or "HITBOX CONTROL" end
 end
 tab1.MouseButton1Click:Connect(function() switchPage(false) end)
 tab2.MouseButton1Click:Connect(function() switchPage(true) end)
 switchPage(false)
 local function updateToggles()
-    outlineToggle.Text = "Outlines: " .. (showOutlines and "ON" or "OFF")
-    namesToggle.Text = "Names: " .. (showNames and "ON" or "OFF")
-    outlineToggle.BackgroundColor3 = showOutlines and accent or base
-    namesToggle.BackgroundColor3 = showNames and accent or base
-end
-local function dispose(record)
-    if record.highlight then record.highlight:Destroy() end
-    if record.label then record.label:Destroy() end
+    for _,item in ipairs({{outlineToggle,showOutlines},{hitboxToggle,showHitboxOutline},{namesToggle,showNames}}) do
+        item[1].Text=item[2] and "ON" or "OFF"
+        item[1].BackgroundColor3=item[2] and accent or base
+    end
 end
 local function tint(player)
-    if player.UserId == targetId then return gold end
-    if me.Team and player.Team then
-        return player.Team == me.Team and green or red
-    end
+    if me.Team and player.Team then return player.Team==me.Team and green or red end
     return neutral
 end
+local function clearBody(record)
+    if record.bodyModel then record.bodyModel:Destroy() end
+    record.bodyModel=nil
+    record.bodyHighlight=nil
+    record.parts=nil
+end
+local function clearHitbox(record)
+    if record.edges then for _,edge in ipairs(record.edges) do edge:Destroy() end end
+    record.edges=nil
+    record.edgeRoot=nil
+    record.edgeSize=nil
+end
+local function clearName(record)
+    if record.label then record.label:Destroy() end
+    record.label=nil
+    record.text=nil
+end
+local function dispose(record)
+    clearBody(record)
+    clearHitbox(record)
+    clearName(record)
+end
+local function bodyPart(character,part)
+    if not part:IsA("BasePart") or part.Name=="HumanoidRootPart" or part.Transparency>=1 then return false end
+    if part.Parent==character then return true end
+    return part.Parent and part.Parent:IsA("Accessory")
+end
+local function createProxy(part,parent)
+    -- Clone visible geometry only; never clone the expanded root or gameplay behavior.
+    local ok,proxy=pcall(function() return part:Clone() end)
+    if not ok or not proxy then return nil end
+    for _,child in ipairs(proxy:GetChildren()) do
+        if not child:IsA("SpecialMesh") and not child:IsA("SurfaceAppearance") then child:Destroy() end
+    end
+    proxy.Name="BodyVisual"
+    proxy.Anchored=true;proxy.CanCollide=false;proxy.CanTouch=false;proxy.CanQuery=false
+    proxy.CastShadow=false;proxy.Massless=true;proxy.LocalTransparencyModifier=0
+    proxy.Transparency=0.98
+    proxy.CFrame=part.CFrame
+    proxy.Parent=parent
+    return proxy
+end
+local function syncBody(record,character,color)
+    if not record.bodyModel then
+        record.bodyModel=add("Model",{Name="SebbiesCharacterGeometry"},overlays)
+        record.parts={}
+        record.bodyHighlight=add("Highlight",{Name="SebbiesCharacterOutline",Adornee=record.bodyModel,
+            DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,FillTransparency=1,OutlineTransparency=0},record.bodyModel)
+    end
+    record.bodyHighlight.OutlineColor=color
+    local seen={}
+    for _,part in ipairs(character:GetDescendants()) do
+        if bodyPart(character,part) then
+            seen[part]=true
+            if not record.parts[part] then record.parts[part]=createProxy(part,record.bodyModel) end
+        end
+    end
+    for part,proxy in pairs(record.parts) do
+        if not seen[part] then proxy:Destroy();record.parts[part]=nil end
+    end
+end
+local function syncHitbox(record,root,color)
+    if record.edgeRoot~=root then clearHitbox(record) end
+    if not root then return end
+    if not record.edges then
+        record.edges={}
+        record.edgeRoot=root
+        for i=1,12 do
+            record.edges[i]=add("BoxHandleAdornment",{
+                Name="SebbiesHitboxEdge",Adornee=root,AlwaysOnTop=true,
+                ZIndex=1,Transparency=0,Color3=color
+            },overlays)
+        end
+    end
+    for _,edge in ipairs(record.edges) do edge.Color3=color end
+    if record.edgeSize==root.Size then return end
+    record.edgeSize=root.Size
+    local sz=root.Size
+    local hx,hy,hz=sz.X/2,sz.Y/2,sz.Z/2
+    local thickness=0.035
+    local index=0
+    for _,a in ipairs({-1,1}) do
+        for _,b in ipairs({-1,1}) do
+            index=index+1
+            record.edges[index].Size=Vector3.new(sz.X+thickness,thickness,thickness)
+            record.edges[index].CFrame=CFrame.new(0,a*hy,b*hz)
+            index=index+1
+            record.edges[index].Size=Vector3.new(thickness,sz.Y+thickness,thickness)
+            record.edges[index].CFrame=CFrame.new(a*hx,0,b*hz)
+            index=index+1
+            record.edges[index].Size=Vector3.new(thickness,thickness,sz.Z+thickness)
+            record.edges[index].CFrame=CFrame.new(a*hx,b*hy,0)
+        end
+    end
+end
+local function syncName(record,player,anchor,color)
+    if not anchor or not anchor:IsA("BasePart") then clearName(record);return end
+    if not record.label then
+        record.label=add("BillboardGui",{Name="SebbiesPlayerName",AlwaysOnTop=true,
+            Size=UDim2.new(0,200,0,32),StudsOffsetWorldSpace=Vector3.new(0,2.7,0),Adornee=anchor},record.character)
+        record.text=add("TextLabel",{Size=UDim2.new(1,0,1,0),BackgroundTransparency=1,
+            Font=Enum.Font.GothamBold,TextSize=13,TextStrokeTransparency=0.25,TextWrapped=true},record.label)
+    end
+    record.label.Adornee=anchor
+    record.text.Text=player.DisplayName..(player.DisplayName~=player.Name and " (@"..player.Name..")" or "")
+    record.text.TextColor3=color
+end
 local function syncDisplay()
-    local seen = {}
-    for _, player in ipairs(players:GetPlayers()) do
-        if player ~= me then
-            seen[player] = true
-            local character = player.Character
-            local anchor = character and (character:FindFirstChild("Head") or character:FindFirstChild("HumanoidRootPart"))
-            local targeted = player.UserId == targetId
-            local outlineOn, nameOn = showOutlines or targeted, showNames or targeted
-            local record = records[player]
-            if record and (record.character ~= character or not character or not character.Parent) then
-                dispose(record); records[player] = nil; record = nil
+    local seen={}
+    for _,player in ipairs(players:GetPlayers()) do
+        if player~=me then
+            seen[player]=true
+            local character=player.Character
+            local record=records[player]
+            if record and (record.character~=character or not character or not character.Parent) then
+                dispose(record);records[player]=nil;record=nil
             end
-            if character and character.Parent and (outlineOn or nameOn) then
-                if not record then record = {character=character}; records[player] = record end
-                local color = tint(player)
-                if outlineOn then
-                    if not record.highlight then
-                        record.highlight = add("Highlight",{
-                            Name="SebbiesPlayerOutline", Adornee=character,
-                            DepthMode=Enum.HighlightDepthMode.AlwaysOnTop, FillTransparency=1,
-                            OutlineTransparency=0
-                        }, character)
-                    end
-                    record.highlight.OutlineColor = color
-                elseif record.highlight then record.highlight:Destroy(); record.highlight=nil end
-                if nameOn and anchor and anchor:IsA("BasePart") then
-                    if not record.label then
-                        record.label = add("BillboardGui", {
-                            Name="SebbiesPlayerName", AlwaysOnTop=true, Size=UDim2.new(0,200,0,32),
-                            StudsOffsetWorldSpace=Vector3.new(0,2.7,0), Adornee=anchor
-                        }, character)
-                        record.text = add("TextLabel", {
-                            Size=UDim2.new(1,0,1,0), BackgroundTransparency=1,
-                            Font=Enum.Font.GothamBold, TextSize=13, TextStrokeTransparency=0.25,
-                            TextWrapped=true
-                        }, record.label)
-                    end
-                    record.label.Adornee=anchor
-                    record.text.Text=(targeted and "[TARGET] " or "")..player.DisplayName ..
-                        (player.DisplayName ~= player.Name and " (@"..player.Name..")" or "")
-                    record.text.TextColor3=color
-                elseif record.label then record.label:Destroy(); record.label=nil end
-            elseif record then
-                dispose(record); records[player]=nil
+            if character and character.Parent and (showOutlines or showHitboxOutline or showNames) then
+                if not record then record={character=character};records[player]=record end
+                local color=tint(player)
+                local root=character:FindFirstChild("HumanoidRootPart")
+                if root and not root:IsA("BasePart") then root=nil end
+                if showOutlines then syncBody(record,character,color) else clearBody(record) end
+                if showHitboxOutline then syncHitbox(record,root,color) else clearHitbox(record) end
+                if showNames then syncName(record,player,character:FindFirstChild("Head") or root,color) else clearName(record) end
+            elseif record then dispose(record);records[player]=nil end
+        end
+    end
+    for player,record in pairs(records) do if not seen[player] then dispose(record);records[player]=nil end end
+end
+-- Track poses without modifying any real character parts.
+local poseConnection=runService.RenderStepped:Connect(function()
+    if not active then return end
+    for _,record in pairs(records) do
+        if record.parts then
+            for part,proxy in pairs(record.parts) do
+                if part.Parent and proxy.Parent then
+                    proxy.CFrame=part.CFrame
+                    if proxy.Size~=part.Size then proxy.Size=part.Size end
+                end
             end
         end
     end
-    for player, record in pairs(records) do
-        if not seen[player] then dispose(record); records[player]=nil end
-    end
-end
-local rows, rosterKey = {}, nil
-local function refreshRoster()
-    local roster = {}
-    for _, player in ipairs(players:GetPlayers()) do
-        if player ~= me then roster[#roster+1]=player end
-    end
-    table.sort(roster,function(a,b) return a.Name:lower()<b.Name:lower() end)
-    local ids = {}
-    local selected
-    for i,player in ipairs(roster) do
-        ids[i]=tostring(player.UserId)
-        if player.UserId == targetId then selected=player end
-    end
-    if targetId and not selected then targetId=nil end
-    local key = table.concat(ids,",")
-    if key ~= rosterKey then
-        rosterKey = key
-        for _,row in pairs(rows) do row:Destroy() end
-        rows={}
-        for index,player in ipairs(roster) do
-            local id=player.UserId
-            local row=add("TextButton",{
-                Text=player.DisplayName .. (player.DisplayName~=player.Name and " (@"..player.Name..")" or ""),
-                TextColor3=ink, TextSize=12, Font=Enum.Font.GothamBold,
-                TextTruncate=Enum.TextTruncate.AtEnd, BackgroundColor3=base,
-                BorderSizePixel=0, Size=UDim2.new(1,0,0,30), LayoutOrder=index
-            },list)
-            round(row,6); rows[id]=row
-            row.MouseButton1Click:Connect(function()
-                if targetId == id then targetId = nil else targetId = id end
-                refreshRoster()
-                syncDisplay()
-            end)
-        end
-    end
-    for id,row in pairs(rows) do
-        row.BackgroundColor3 = id==targetId and Color3.fromRGB(100,75,27) or base
-        row.TextColor3 = id==targetId and gold or ink
-    end
-    status.Text = selected and ("Target: @"..selected.Name) or ("Players: "..#roster.."  |  No target selected")
-end
-outlineToggle.MouseButton1Click:Connect(function()
-    showOutlines=not showOutlines; updateToggles(); savePreferences(); syncDisplay()
 end)
-namesToggle.MouseButton1Click:Connect(function()
-    showNames=not showNames; updateToggles(); savePreferences(); syncDisplay()
-end)
-clear.MouseButton1Click:Connect(function() targetId=nil; refreshRoster(); syncDisplay() end)
+local function apply()
+    updateToggles();savePreferences();pcall(syncDisplay)
+end
+outlineToggle.MouseButton1Click:Connect(function() showOutlines=not showOutlines;apply() end)
+hitboxToggle.MouseButton1Click:Connect(function() showHitboxOutline=not showHitboxOutline;apply() end)
+namesToggle.MouseButton1Click:Connect(function() showNames=not showNames;apply() end)
 local function cleanup()
+    if not active then return end
     active=false
-    for player,record in pairs(records) do dispose(record); records[player]=nil end
+    poseConnection:Disconnect()
+    for player,record in pairs(records) do dispose(record);records[player]=nil end
+    overlays:Destroy()
 end
 _G.SebbiesPlayerDisplayCleanup=cleanup
-panel.AncestryChanged:Connect(function()
-    if not panel:IsDescendantOf(game) then cleanup() end
-end)
+panel.AncestryChanged:Connect(function() if not panel:IsDescendantOf(game) then cleanup() end end)
 updateToggles()
-refreshRoster()
 task.spawn(function()
-    while active and panel:IsDescendantOf(game) do
-        pcall(refreshRoster)
-        pcall(syncDisplay)
-        task.wait(0.25)
-    end
+    while active and panel:IsDescendantOf(game) do pcall(syncDisplay);task.wait(0.2) end
     cleanup()
 end)
 
