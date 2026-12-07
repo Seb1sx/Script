@@ -568,6 +568,7 @@ do
     if ok and type(data)=="table" then
         for k,v in pairs(defaults) do if type(data[k])==type(v) then config[k]=data[k] end end
     end
+    config.farm=false;config.gun=false;config.gunOutline=false;config.returnLobby=false
     config.speed=math.clamp(config.speed,0,50)
     config.jump=math.clamp(config.jump,0,50)
     config.flySpeed=math.clamp(config.flySpeed,10,50)
@@ -612,7 +613,7 @@ do
             Size=UDim2.new(0,165,0,35)},utilities)
         round(b,8);return b
     end
-    local roundTab=utilityTab("Round & Farm",0)
+    local roundTab=utilityTab("",0)
     local playerTab=utilityTab("Player & Movement",175)
     local function selectUtilityPage(second)
         if picker then picker.Visible=false end
@@ -1089,52 +1090,6 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
-    section("ROUND / TELEPORT")
-    local teleportRow=row()
-    button(teleportRow,"Teleport lobby",0.5,function()
-        goLobby()
-        if os.clock()<teleportPauseUntil then
-            config.farm=false;stopMovement();saveMM2()
-            if refreshFarmUI then refreshFarmUI() end
-        end
-    end)
-    button(teleportRow,"Teleport map",0.5,goMap)
-    local _,refreshGun=toggle("Auto gun pickup","gun")
-    toggle("Dropped gun outline","gunOutline")
-    toggle("Return to lobby after round","returnLobby")
-    action("Reset own character",function()
-        local _,_,hum=localCharacter()
-        if hum then hum.Health=0;say("Reset requested") else say("No active character") end
-    end)
-    section("FARMING")
-    local _,refreshFarm=toggle("Auto coin farm","farm",function(on)
-        if on and fly and disableFly then disableFly() end
-        stopMovement()
-    end)
-    refreshFarmUI=refreshFarm
-    local modes={"Nearest","XP + Nearest","Random"}
-    local modeButton
-    modeButton=action("Farm mode: "..config.farmMode,function()
-        local index=table.find(modes,config.farmMode) or 1
-        config.farmMode=modes[index%#modes+1]
-        modeButton.Text="Farm mode: "..config.farmMode;stopMovement();saveMM2()
-    end)
-    local speedCard=row()
-    add("TextLabel",{Text="Farm speed (10-50)",Size=UDim2.new(0.4,-5,1,0),BackgroundTransparency=1,TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},speedCard)
-    local farmSpeedValue
-    local function changeFarmSpeed(step)
-        config.farmSpeed=math.clamp(config.farmSpeed+step,10,50)
-        farmSpeedValue.Text=tostring(config.farmSpeed);saveMM2()
-    end
-    button(speedCard,"-",0.16,function() changeFarmSpeed(-5) end)
-    farmSpeedValue=add("TextBox",{Text=tostring(config.farmSpeed),ClearTextOnFocus=false,TextColor3=ink,BackgroundColor3=base,BorderSizePixel=0,Font=Enum.Font.GothamBold,TextSize=13,Size=UDim2.new(0.28,-5,1,0)},speedCard);round(farmSpeedValue,7)
-    farmSpeedValue.FocusLost:Connect(function()
-        config.farmSpeed=math.clamp(tonumber(farmSpeedValue.Text) or config.farmSpeed,10,50)
-        farmSpeedValue.Text=tostring(config.farmSpeed);saveMM2()
-    end)
-    button(speedCard,"+",0.16,function() changeFarmSpeed(5) end)
-    add("TextLabel",{Text="XP + Nearest: collect nearby coins, then wait when bag is full.",TextWrapped=true,Size=UDim2.new(1,0,0,30),TextColor3=muted,BackgroundTransparency=1,Font=Enum.Font.Gotham,TextSize=11},scroll)
-    action("Stop automated movement",function() config.farm=false;config.gun=false;stopMovement();refreshFarm();refreshGun();saveMM2();say("Automated movement stopped") end)
     scroll=playerScroll
     section("PLAYER UTILITIES")
     local chosenId
@@ -1259,7 +1214,7 @@ do
     end
     flyButton=action("Fly  |  OFF",function()
         if fly then disableFly();return end
-        config.farm=false;refreshFarm();saveMM2();stopMovement()
+        config.farm=false;saveMM2();stopMovement()
         fly=true;flyButton.Text="Fly  |  ON";flyButton.BackgroundColor3=accent
         say("Fly: WASD, E / Space up, Q down")
     end)
@@ -1694,8 +1649,8 @@ do
     local navIndex=1
     local function filterControls()
         local query=search.Text:lower():gsub("^%s+",""):gsub("%s+$","")
-        if navIndex>2 then searchEmpty.Visible=false;return end
-        local list=navIndex==1 and roundScroll or playerScroll
+        if navIndex>1 then searchEmpty.Visible=false;return end
+        local list=playerScroll
         local matches=0
         for _,o in ipairs(list:GetChildren()) do
             if o:IsA("GuiObject") then
@@ -1708,9 +1663,8 @@ do
         searchEmpty.Visible=query~="" and matches==0 and not picker.Visible
     end
     local navButtons={}
-    local navTitles={"Round & Farm","Player & Movement","Hitbox Training","Player Display"}
+    local navTitles={"Player & Movement","Hitbox Training","Player Display"}
     local descriptions={
-        "Round utilities, coin-farming controls and saved speed settings.",
         "Movement settings, player selection and session controls.",
         "Adjust training size and transparency.",
         "Control player names and display preferences."
@@ -1723,12 +1677,12 @@ do
             b.BackgroundColor3=i==index and accent or Color3.fromRGB(34,32,45)
             b.TextColor3=i==index and ink or muted
         end
-        if index<=2 then
+        if index==1 then
             selectCategory(false)
-            selectUtilityPage(index==2)
+            selectUtilityPage(true)
             search.Visible=true
         else
-            trainingPage=index==4
+            trainingPage=index==3
             selectCategory(true)
             search.Visible=false
         end
