@@ -474,7 +474,7 @@ local function savePreferences()
         if ok then lastSaved = data end
     end
 end
-local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\053\046\054" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
+local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\053\046\055" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
 panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new ( 0.5 , - 185 , 0.5 , - 177 ) for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\073\109\097\103\101\076\097\098\101\108" ) then v . Position = UDim2 . new ( 0 , 14 , 0 , 14 ) v . Size = UDim2 . new ( 0 , 43 , 0 , 43 ) installSebbiesLogo(v) end end if titleLabel then titleLabel . TextScaled = false titleLabel . TextSize = 22 titleLabel . Font = Enum . Font . GothamBold titleLabel . TextColor3 = ink titleLabel . TextXAlignment = Enum . TextXAlignment . Left titleLabel . Position = UDim2 . new ( 0 , 68 , 0 , 12 ) titleLabel . Size = UDim2 . new ( 1 , - 120 , 0 , 29 ) end if originalButton then originalButton . Position = UDim2 . new ( 0 , 15 , 0 , 88 ) originalButton . Size = UDim2 . new ( 1 , - 30 , 0 , 42 ) originalButton . Font = Enum . Font . GothamBold originalButton . TextSize = 18 originalButton . TextScaled = false originalButton . BorderSizePixel = 0 end local sizeDisplay = add("TextLabel",{
     Name="SebbiesSizeDisplay", Text="Hitbox Size: "..tostring(savedSize),
     BackgroundColor3=Color3.fromRGB(35,126,235), BorderSizePixel=0,
@@ -1258,6 +1258,31 @@ do
         if updateFarm then updateFarm(dt,root,hum) end
     end)
     local function nearestCoin(root)
+        if me:GetAttribute("SebbiesFloorRoutesEnabled")==true and me:GetAttribute("SebbiesTrainingParticipant")==true
+            and game:GetService("ReplicatedStorage"):FindFirstChild("SebbiesTrainingCoinPickup") then
+            -- Only select explicit training targets while floor routes are enabled.
+            local eligible={}
+            local minimum=workspace.FallenPartsDestroyHeight+40
+            for _,part in ipairs(game:GetService("CollectionService"):GetTagged("SebbiesTrainingCoin")) do
+                if part:IsA("BasePart") and part:IsDescendantOf(workspace) and part.Transparency<0.99
+                    and (not visitedCoins[part] or os.clock()-visitedCoins[part]>5) then
+                    local y=part:GetAttribute("SebbiesFloorTransitY")
+                    local pickup=part:GetAttribute("SebbiesFloorPickupY")
+                    if type(y)=="number" and type(pickup)=="number" and y>=minimum
+                        and pickup>=y and pickup<part.Position.Y then
+                        eligible[#eligible+1]=part
+                    end
+                end
+            end
+            if #eligible==0 then return nil end
+            if config.farmMode=="Random" then return eligible[math.random(#eligible)] end
+            local best,distance
+            for _,part in ipairs(eligible) do
+                local d=(Vector3.new(part.Position.X,part:GetAttribute("SebbiesFloorTransitY"),part.Position.Z)-root.Position).Magnitude
+                if not distance or d<distance then best=part;distance=d end
+            end
+            return best
+        end
         local container=coinContainer()
         if not container then return nil end
         local candidates={}
@@ -1298,19 +1323,33 @@ do
         end
         return false
     end
-    local function authorizedTransitY()
-        -- This is an optional level-design mechanic in an owner-installed
-        -- training server, not a route inferred from another game's map.
-        local remote=game:GetService("ReplicatedStorage"):FindFirstChild("SebbiesAuthorizedCombat")
-        if not remote or not remote:IsA("RemoteEvent") then return nil end
-        if me:GetAttribute("SebbiesTrainingParticipant")~=true then return nil end
-        local y=me:GetAttribute("SebbiesFarmTransitY")
-        if type(y)~="number" or y~=y or y==math.huge or y==-math.huge then return nil end
-        return math.max(y,workspace.FallenPartsDestroyHeight+40)
+    local function finiteRouteY(value)
+        return type(value)=="number" and value==value and value~=math.huge and value~=-math.huge
     end
-    local function trainingWaypoint(root,target,destination,transitY)
+    local function authorizedTransitY(target)
+        local storage=game:GetService("ReplicatedStorage")
+        local remote=storage:FindFirstChild("SebbiesAuthorizedCombat")
+        if not remote or not remote:IsA("RemoteEvent") or me:GetAttribute("SebbiesTrainingParticipant")~=true then return nil end
         local limit=workspace.FallenPartsDestroyHeight+40
-        local travelY=math.max(limit,math.min(transitY,destination.Y-2.5))
+        -- Per-coin floor routes are authored by the game's server. No map
+        -- scanning, guessed floor penetrations, or unapproved coin requests.
+        if target and me:GetAttribute("SebbiesFloorRoutesEnabled")==true then
+            local pickup=storage:FindFirstChild("SebbiesTrainingCoinPickup")
+            if pickup and pickup:IsA("RemoteEvent") and game:GetService("CollectionService"):HasTag(target,"SebbiesTrainingCoin") then
+                local y=target:GetAttribute("SebbiesFloorTransitY")
+                local pickupY=target:GetAttribute("SebbiesFloorPickupY")
+                if finiteRouteY(y) and finiteRouteY(pickupY) and y>=limit and pickupY>=y
+                    and pickupY<target.Position.Y then
+                    return y,Vector3.new(target.Position.X,pickupY,target.Position.Z),pickup
+                end
+            end
+        end
+        local y=me:GetAttribute("SebbiesFarmTransitY")
+        if finiteRouteY(y) then return math.max(y,limit) end
+    end
+    local function trainingWaypoint(root,target,destination,transitY,configuredPickup)
+        local limit=workspace.FallenPartsDestroyHeight+40
+        local travelY=math.max(limit,math.min(transitY,destination.Y-(configuredPickup and 0 or 2.5)))
         if destination.Y<=limit+1 then return destination,true end
         if not undergroundRoute or undergroundRoute.target~=target or undergroundRoute.root~=root
             or math.abs(undergroundRoute.y-travelY)>0.5 then
@@ -1337,25 +1376,36 @@ do
             return
         end
         if farmRoot and farmRoot~=root then stopMovement() end
-        local transitY=authorizedTransitY()
-        if undergroundRoute and not transitY then
+        local transitY,pickupPosition,pickupRemote=authorizedTransitY(moveTarget)
+        local canIdleUnderground=undergroundRoute and undergroundRoute.floorMode
+            and me:GetAttribute("SebbiesFloorRoutesEnabled")==true
+            and me:GetAttribute("SebbiesTrainingParticipant")==true
+        if undergroundRoute and not transitY and not (not moveTarget and canIdleUnderground) then
             -- Authorization was withdrawn: restore the character at the surface.
             stopMovement()
             return
         end
         if not moveTarget or not moveTarget.Parent or moveTarget.Transparency>=0.99 then
             moveTarget=nil;farmArrival=nil
-            if motion and motion.mode=="farm" then driveMotion(motion,Vector3.zero,dt,nil,35) end
+            if motion and motion.mode=="farm" then
+                if undergroundRoute then
+                    local delta=Vector3.new(0,undergroundRoute.y-root.Position.Y,0)
+                    local velocity=delta.Magnitude>0.15 and delta.Unit*math.min(config.farmSpeed,delta.Magnitude*12) or Vector3.zero
+                    driveMotion(motion,velocity,dt,nil,28)
+                else driveMotion(motion,Vector3.zero,dt,nil,35) end
+            end
             return
         end
         local m=beginMotion(root,hum,"farm")
         farmRoot=root
         local target=moveTarget
-        local destination=target.Position+Vector3.new(0,0.3,0)
+        local surface=target.Position+Vector3.new(0,0.3,0)
+        local destination=pickupPosition or surface
         local waypoint,collecting=destination,true
         if transitY then
             if not farmSafeReturn then farmSafeReturn=root.Position end
-            waypoint,collecting=trainingWaypoint(root,target,destination,transitY)
+            waypoint,collecting=trainingWaypoint(root,target,destination,transitY,pickupRemote~=nil)
+            if undergroundRoute then undergroundRoute.floorMode=pickupRemote~=nil end
         end
         local delta=waypoint-root.Position
         local distance=delta.Magnitude
@@ -1368,8 +1418,13 @@ do
         if collecting and (destination-root.Position).Magnitude<1.05 then
             farmArrival=farmArrival or os.clock()
             if os.clock()-farmArrival>=0.12 then
+                if pickupRemote then
+                    -- The dedicated training server validates the target and
+                    -- pickup distance; it does not touch a live-game economy.
+                    pickupRemote:FireServer(target)
+                end
                 if transitY then
-                    farmSafeReturn=destination+Vector3.new(0,3,0)
+                    farmSafeReturn=surface+Vector3.new(0,3,0)
                     if undergroundRoute then undergroundRoute.target=nil end
                 end
                 visitedCoins[target]=os.clock();moveTarget=nil;farmArrival=nil
@@ -1427,7 +1482,9 @@ do
                 if config.farm and root and hum and hum.Health>0 and not lobby and not fly and os.clock()>=math.max(teleportPauseUntil,spawnNotBefore+0.45) and not farmFull then
                     if not moveTarget or not moveTarget.Parent or moveTarget.Transparency>=0.99 then
                         moveTarget=nearestCoin(root);farmArrival=nil
-                        if not moveTarget then stopMovement();say("Waiting for coins")
+                        if not moveTarget then
+                            if not undergroundRoute then stopMovement() end
+                            say("Waiting for coins")
                         else say("Farming: "..config.farmMode.." | "..config.farmSpeed.." studs/s") end
                     end
                 else
