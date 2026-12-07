@@ -67,11 +67,60 @@ end
 -- Apply expansion only to opponents; restore any previous expansion on team change.
 local originalHitboxProperties = setmetatable({}, {__mode="k"})
 local managedProperties = {"Size","CanCollide","CanQuery","Transparency","Material","BrickColor"}
+-- Shared team resolution for name colors and hitbox filtering.
+-- Unassigned/lobby/spectator players remain neutral (blue).
+local noTeam = {
+    [""]=true, ["0"]=true, ["none"]=true, ["nil"]=true, ["neutral"]=true,
+    ["noteam"]=true, ["lobby"]=true, ["spectator"]=true, ["spectators"]=true,
+    ["unassigned"]=true, ["waiting"]=true, ["ffa"]=true, ["freeforall"]=true
+}
+local teamFields = {"Team","TeamId","TeamID","TeamName","TeamNumber","Faction","FactionId","Squad","Side"}
+local function normalizeTeam(value)
+    if value == nil then return nil end
+    if typeof(value) == "Instance" and value:IsA("Team") then value = value.Name end
+    if typeof(value) == "BrickColor" then value = value.Name end
+    if type(value) ~= "string" and type(value) ~= "number" then return nil end
+    local key = tostring(value):lower():gsub("[%s_%-]+","")
+    if noTeam[key] then return nil end
+    return key
+end
+local function explicitTeam(container)
+    if not container then return nil,false end
+    for _, key in ipairs(teamFields) do
+        local value = container:GetAttribute(key)
+        if value ~= nil then return normalizeTeam(value),true end
+        local child = container:FindFirstChild(key)
+        if child and child:IsA("ValueBase") then
+            local ok, v = pcall(function() return child.Value end)
+            if ok and v ~= nil then return normalizeTeam(v),true end
+        end
+    end
+    return nil,false
+end
+local function resolveTeam(player)
+    if not player then return nil end
+    if player.Team and not player.Neutral then return normalizeTeam(player.Team) end
+    for _, container in ipairs({player,player.Character or player}) do
+        local team,found = explicitTeam(container)
+        if found then return team end
+        for _, folderName in ipairs({"Stats","leaderstats","Data"}) do
+            local team,found=explicitTeam(container:FindFirstChild(folderName))
+            if found then return team end
+        end
+    end
+    if player.Team and not player.Neutral then return normalizeTeam(player.Team) end
+    return nil
+end
+local function teamRelation(me,other)
+    if not me or not other or me==other then return "neutral" end
+    local mine,theirs=resolveTeam(me),resolveTeam(other)
+    if mine==nil or theirs==nil then return "neutral" end
+    return mine==theirs and "friendly" or "enemy"
+end
 local function friendlyRoot(root)
-    local players = game:GetService("Players")
-    local me = players.LocalPlayer
-    local owner = players:GetPlayerFromCharacter(root.Parent)
-    return me and owner and owner ~= me and me.Team ~= nil and owner.Team == me.Team
+    local players=game:GetService("Players")
+    local owner=players:GetPlayerFromCharacter(root.Parent)
+    return teamRelation(players.LocalPlayer,owner)=="friendly"
 end
 local function applyEnemyHitboxProperty(root, property, value)
     local saved = originalHitboxProperties[root]
@@ -142,7 +191,7 @@ local function savePreferences()
         if ok then lastSaved = data end
     end
 end
-local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\051\046\057" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
+local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\052\046\048" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
 panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new ( 0.5 , - 185 , 0.5 , - 177 ) for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\073\109\097\103\101\076\097\098\101\108" ) then v . Position = UDim2 . new ( 0 , 14 , 0 , 14 ) v . Size = UDim2 . new ( 0 , 43 , 0 , 43 ) installSebbiesLogo(v) end end if titleLabel then titleLabel . TextScaled = false titleLabel . TextSize = 22 titleLabel . Font = Enum . Font . GothamBold titleLabel . TextColor3 = ink titleLabel . TextXAlignment = Enum . TextXAlignment . Left titleLabel . Position = UDim2 . new ( 0 , 68 , 0 , 12 ) titleLabel . Size = UDim2 . new ( 1 , - 120 , 0 , 29 ) end if originalButton then originalButton . Position = UDim2 . new ( 0 , 15 , 0 , 88 ) originalButton . Size = UDim2 . new ( 1 , - 30 , 0 , 42 ) originalButton . Font = Enum . Font . GothamBold originalButton . TextSize = 18 originalButton . TextScaled = false originalButton . BorderSizePixel = 0 end local sizeDisplay = add("TextLabel",{
     Name="SebbiesSizeDisplay", Text="Hitbox Size: "..tostring(savedSize),
     BackgroundColor3=Color3.fromRGB(35,126,235), BorderSizePixel=0,
@@ -223,7 +272,9 @@ local function updateToggles()
     end
 end
 local function tint(player)
-    if me.Team and player.Team then return player.Team==me.Team and green or red end
+    local relation=teamRelation(me,player)
+    if relation=="friendly" then return green end
+    if relation=="enemy" then return red end
     return neutral
 end
 local function clearHitbox(record)
@@ -302,7 +353,7 @@ local function syncDisplay()
                 local color=tint(player)
                 local root=character:FindFirstChild("HumanoidRootPart")
                 if root and not root:IsA("BasePart") then root=nil end
-                if showHitboxOutline then syncHitbox(record,root,color) else clearHitbox(record) end
+                if showHitboxOutline and teamRelation(me,player)~="friendly" then syncHitbox(record,root,color) else clearHitbox(record) end
                 if showNames then syncName(record,player,character:FindFirstChild("Head") or root,color) else clearName(record) end
             elseif record then dispose(record);records[player]=nil end
         end
