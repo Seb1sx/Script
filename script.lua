@@ -474,7 +474,7 @@ local function savePreferences()
         if ok then lastSaved = data end
     end
 end
-local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\053\046\050" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
+local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\053\046\051" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
 panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new ( 0.5 , - 185 , 0.5 , - 177 ) for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\073\109\097\103\101\076\097\098\101\108" ) then v . Position = UDim2 . new ( 0 , 14 , 0 , 14 ) v . Size = UDim2 . new ( 0 , 43 , 0 , 43 ) installSebbiesLogo(v) end end if titleLabel then titleLabel . TextScaled = false titleLabel . TextSize = 22 titleLabel . Font = Enum . Font . GothamBold titleLabel . TextColor3 = ink titleLabel . TextXAlignment = Enum . TextXAlignment . Left titleLabel . Position = UDim2 . new ( 0 , 68 , 0 , 12 ) titleLabel . Size = UDim2 . new ( 1 , - 120 , 0 , 29 ) end if originalButton then originalButton . Position = UDim2 . new ( 0 , 15 , 0 , 88 ) originalButton . Size = UDim2 . new ( 1 , - 30 , 0 , 42 ) originalButton . Font = Enum . Font . GothamBold originalButton . TextSize = 18 originalButton . TextScaled = false originalButton . BorderSizePixel = 0 end local sizeDisplay = add("TextLabel",{
     Name="SebbiesSizeDisplay", Text="Hitbox Size: "..tostring(savedSize),
     BackgroundColor3=Color3.fromRGB(35,126,235), BorderSizePixel=0,
@@ -705,7 +705,7 @@ do
     selectCategory(false)
 
     local running=true
-    local moveTarget,farmRoot,farmHumanoid,farmAutoRotate,farmArrival
+    local moveTarget,farmRoot,farmArrival
     local farmHeading=Vector3.new(0,0,-1)
     local farmLobby=true
     local farmFull=false
@@ -716,7 +716,7 @@ do
     local speedHumanoid,speedOriginal,jumpOriginal,jumpModeOriginal
     local speedApplied,jumpApplied=false,false
     local fly=false
-    local flyHumanoid,flyPlatform,flyAutoRotate,flyRoot,flyMover,flyAttachment,flyAlign
+    local motion
     local selectedPlayer
     local spectating=false
     local gunAdornment
@@ -724,14 +724,107 @@ do
         local char=me.Character
         return char,char and char:FindFirstChild("HumanoidRootPart"),char and char:FindFirstChildOfClass("Humanoid")
     end
-    local function stopMovement()
-        moveTarget=nil;farmArrival=nil
-        if farmHumanoid and farmHumanoid.Parent then farmHumanoid.AutoRotate=farmAutoRotate end
-        if farmRoot and farmRoot.Parent then
-            farmRoot.AssemblyLinearVelocity=Vector3.zero
-            farmRoot.AssemblyAngularVelocity=Vector3.zero
+    -- Shared flight controller: one velocity and orientation actuator, no
+    -- character-controller movement or per-frame CFrame/velocity fight.
+    local function horizontalHeading(cf)
+        local h=Vector3.new(cf.LookVector.X,0,cf.LookVector.Z)
+        return h.Magnitude>0.05 and h.Unit or farmHeading
+    end
+    local function flatPose(heading)
+        return CFrame.lookAt(Vector3.zero,heading)*CFrame.Angles(-math.pi/2,0,0)
+    end
+    local function stopTracks(hum)
+        local animator=hum:FindFirstChildOfClass("Animator")
+        if animator then
+            for _,track in ipairs(animator:GetPlayingAnimationTracks()) do
+                pcall(function() track:Stop(0) end)
+            end
         end
-        farmRoot=nil;farmHumanoid=nil
+    end
+    local function releaseMotion()
+        local m=motion
+        if not m then return end
+        motion=nil
+        if m.added then m.added:Disconnect() end
+        if m.animation then m.animation:Disconnect() end
+        if m.velocity then m.velocity:Destroy() end
+        if m.gyro then m.gyro:Destroy() end
+        if m.root and m.root.Parent then
+            m.root.CFrame=CFrame.lookAt(m.root.Position,m.root.Position+m.heading)
+            m.root.AssemblyLinearVelocity=Vector3.zero
+            m.root.AssemblyAngularVelocity=Vector3.zero
+        end
+        for part,was in pairs(m.collisions) do
+            if part.Parent then pcall(function() part.CanCollide=was end) end
+        end
+        if m.hum and m.hum.Parent then
+            m.hum.AutoRotate=m.autoRotate
+            m.hum.PlatformStand=m.platform
+            if m.hum.Health>0 and not m.platform then pcall(function() m.hum:ChangeState(Enum.HumanoidStateType.GettingUp) end) end
+        end
+        if m.animate and m.animate.Parent then m.animate.Disabled=m.animateDisabled end
+    end
+    local function beginMotion(root,hum,mode)
+        if motion and motion.root==root and motion.mode==mode then return motion end
+        releaseMotion()
+        local character=root.Parent
+        local m={root=root,hum=hum,mode=mode,heading=horizontalHeading(root.CFrame),
+            platform=hum.PlatformStand,autoRotate=hum.AutoRotate,collisions={},velocityValue=Vector3.zero}
+        motion=m
+        local function trackPart(part)
+            if part:IsA("BasePart") and m.collisions[part]==nil then
+                m.collisions[part]=part.CanCollide;part.CanCollide=false
+            end
+        end
+        for _,part in ipairs(character:GetDescendants()) do trackPart(part) end
+        m.added=character.DescendantAdded:Connect(trackPart)
+        m.animate=character:FindFirstChild("Animate")
+        if m.animate and m.animate:IsA("BaseScript") then
+            m.animateDisabled=m.animate.Disabled;m.animate.Disabled=true
+        else m.animate=nil end
+        stopTracks(hum)
+        local animator=hum:FindFirstChildOfClass("Animator")
+        if animator then
+            m.animation=animator.AnimationPlayed:Connect(function(track)
+                if motion==m then pcall(function() track:Stop(0) end) end
+            end)
+        end
+        for _,joint in ipairs(character:GetDescendants()) do
+            if joint:IsA("Motor6D") then joint.Transform=CFrame.new() end
+        end
+        hum.Sit=false;hum.AutoRotate=false;hum.PlatformStand=true
+        pcall(function() hum:ChangeState(Enum.HumanoidStateType.Physics) end)
+        root.CFrame=CFrame.new(root.Position)*flatPose(m.heading)
+        root.AssemblyLinearVelocity=Vector3.zero
+        root.AssemblyAngularVelocity=Vector3.zero
+        m.velocity=Instance.new("BodyVelocity")
+        m.velocity.Name="SebbiesMotionVelocity";m.velocity.MaxForce=Vector3.new(1e9,1e9,1e9)
+        m.velocity.P=25000;m.velocity.Velocity=Vector3.zero;m.velocity.Parent=root
+        m.gyro=Instance.new("BodyGyro")
+        m.gyro.Name="SebbiesMotionGyro";m.gyro.MaxTorque=Vector3.new(1e9,1e9,1e9)
+        m.gyro.P=35000;m.gyro.D=1000;m.gyro.CFrame=flatPose(m.heading);m.gyro.Parent=root
+        return m
+    end
+    local function driveMotion(m,desired,dt,heading,response)
+        if heading and heading.Magnitude>0.05 then m.heading=heading.Unit end
+        farmHeading=m.heading
+        m.velocityValue=m.velocityValue:Lerp(desired,1-math.exp(-math.min(dt,0.1)*(response or 18)))
+        if desired.Magnitude<0.01 and m.velocityValue.Magnitude<0.5 then m.velocityValue=Vector3.zero end
+        m.velocity.Velocity=m.velocityValue
+        m.gyro.CFrame=flatPose(m.heading)
+    end
+    local collisionConnection=RunService.Stepped:Connect(function()
+        local m=motion
+        if not m then return end
+        if not m.root.Parent or m.hum.Health<=0 then releaseMotion();return end
+        for part in pairs(m.collisions) do
+            if part.Parent then part.CanCollide=false else m.collisions[part]=nil end
+        end
+        m.hum.PlatformStand=true;m.hum.AutoRotate=false
+    end)
+    local function stopMovement()
+        moveTarget=nil;farmArrival=nil;farmRoot=nil
+        if motion and motion.mode=="farm" then releaseMotion() end
     end
     local function objectPart(object)
         if not object then return nil end
@@ -753,9 +846,12 @@ do
         stopMovement()
         if fly and disableFly then disableFly() end
         teleportPauseUntil=os.clock()+2
+        releaseMotion()
+        hum.PlatformStand=false;hum.Sit=false
         root.CFrame=CFrame.new(cf.Position)
         root.AssemblyLinearVelocity=Vector3.zero
         root.AssemblyAngularVelocity=Vector3.zero
+        pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
         return true
     end
     local function normalized(name) return name:lower():gsub("[^%w]","") end
@@ -784,33 +880,22 @@ do
         return cachedCoins
     end
     local function lobbyPart()
-        local marker=namedInsensitive(workspace,{"LobbySpawn","LobbySpawnLocation","LobbySpawns"})
+        -- Prefer a genuine position observed while standing in the lobby.
+        if lobbyReturn then return lobbyReturn end
+        local marker=namedInsensitive(workspace,{"LobbySpawn","LobbySpawnLocation","LobbySpawns","LobbySpawnPoint"})
         local part=spawnIn(marker)
         if part then return part end
-        if lobbyReturn then return lobbyReturn end
         local lobby=namedInsensitive(workspace,{"Lobby","LobbyMap","LobbyArea","MainLobby","GameLobby","LobbyRoom"})
         part=spawnIn(lobby)
         if part then return part end
-        if lobby then
-            local floor=namedInsensitive(lobby,{"LobbyFloor","Floor","Baseplate","Ground"})
-            if not floor or not floor:IsA("BasePart") then
-                local area=0
-                for _,o in ipairs(lobby:GetDescendants()) do
-                    if o:IsA("BasePart") and o.Anchored and o.CanCollide and o.Size.Y<8 and o.Size.X*o.Size.Z>area then
-                        floor=o;area=o.Size.X*o.Size.Z
-                    end
-                end
-            end
-            if floor and floor:IsA("BasePart") then return CFrame.new(floor.Position+Vector3.new(0,floor.Size.Y/2+3,0)) end
+        local _,root,hum=localCharacter()
+        if inLobby() and root and hum and hum.Health>0 and hum.FloorMaterial~=Enum.Material.Air and not motion then
+            return CFrame.new(root.Position)
         end
-        local onlySpawn,count=nil,0
+        -- Do not guess a floor from a large building/road: the result can land outside the lobby.
         for _,o in ipairs(workspace:GetDescendants()) do
-            if o:IsA("SpawnLocation") then
-                if normalized(o.Name):find("lobby",1,true) then return o end
-                onlySpawn=o;count=count+1
-            end
+            if o:IsA("SpawnLocation") and normalized(o.Name):find("lobby",1,true) then return o end
         end
-        if count==1 then return onlySpawn end
     end
     local function mapPart()
         local container=coinContainer()
@@ -818,13 +903,13 @@ do
             local map=namedInsensitive(workspace,{"Map","CurrentMap","ActiveMap","RoundMap"})
             return spawnIn(map)
         end
+        if mapReturn and mapReturnContainer==container then return mapReturn end
         local scope=container.Parent
         while scope and scope~=workspace do
             local part=spawnIn(scope)
             if part then return part end
             scope=scope.Parent
         end
-        if mapReturn and mapReturnContainer==container then return mapReturn end
         return objectPart(container)
     end
     local function droppedGun()
@@ -843,7 +928,7 @@ do
             if not prompt and gun.Parent then prompt=gun.Parent:FindFirstChildWhichIsA("ProximityPrompt",true) end
             if prompt then fired=pcall(fireproximityprompt,prompt) end
         end
-        if fired then say("Gun pickup requested without moving") else say("Remote pickup unsupported by executor / gun") end
+        if fired then say("Gun pickup requested") else say("Remote pickup unsupported by executor / gun") end
     end
     local function goLobby() say(teleportTo(lobbyPart()) and "Moved to lobby" or "Lobby destination not exposed") end
     local function goMap() say(teleportTo(mapPart()) and "Moved to map" or "Map destination not exposed") end
@@ -857,7 +942,7 @@ do
         end
     end)
     button(teleportRow,"Teleport map",0.5,goMap)
-    local _,refreshGun=toggle("Auto gun pickup (no move)","gun")
+    local _,refreshGun=toggle("Auto gun pickup","gun")
     toggle("Dropped gun outline","gunOutline")
     toggle("Return to lobby after round","returnLobby")
     action("Reset own character",function()
@@ -1010,53 +1095,16 @@ do
     toggle("Jump power","jumpOn")
     numberSetting("Jump power (0-200)","jump",0,200)
     local flyButton
-    local function removeFlightForce()
-        if flyMover then flyMover:Destroy();flyMover=nil end
-        if flyAlign then flyAlign:Destroy();flyAlign=nil end
-        if flyAttachment then flyAttachment:Destroy();flyAttachment=nil end
-        if flyRoot and flyRoot.Parent then flyRoot.AssemblyLinearVelocity=Vector3.zero end
-        flyRoot=nil
-    end
-    local function setupFlightForce(root)
-        removeFlightForce()
-        flyRoot=root
-        local ok=pcall(function()
-            flyAttachment=Instance.new("Attachment")
-            flyAttachment.Name="SebbiesFlightAttachment";flyAttachment.Parent=root
-            flyMover=Instance.new("LinearVelocity")
-            flyMover.Name="SebbiesFlightVelocity"
-            flyMover.Attachment0=flyAttachment
-            flyMover.RelativeTo=Enum.ActuatorRelativeTo.World
-            flyMover.VelocityConstraintMode=Enum.VelocityConstraintMode.Vector
-            flyMover.MaxForce=1000000000
-            pcall(function() flyMover.ForceLimitsEnabled=false end)
-            flyMover.VectorVelocity=Vector3.zero;flyMover.Parent=root
-            flyAlign=Instance.new("AlignOrientation")
-            flyAlign.Name="SebbiesFlightUpright"
-            flyAlign.Mode=Enum.OrientationAlignmentMode.OneAttachment
-            flyAlign.Attachment0=flyAttachment
-            flyAlign.RigidityEnabled=true
-            flyAlign.CFrame=CFrame.lookAt(Vector3.zero,farmHeading)
-            flyAlign.Parent=root
-        end)
-        if not ok then
-            if flyMover then flyMover:Destroy() end
-            if flyAlign then flyAlign:Destroy();flyAlign=nil end
-            if flyAttachment then flyAttachment:Destroy();flyAttachment=nil end
-            flyMover=Instance.new("BodyVelocity")
-            flyMover.Name="SebbiesFlightVelocity";flyMover.MaxForce=Vector3.new(1e9,1e9,1e9)
-            flyMover.P=25000;flyMover.Velocity=Vector3.zero;flyMover.Parent=root
-        end
-    end
     disableFly=function()
-        fly=false;removeFlightForce()
-        if flyHumanoid and flyHumanoid.Parent then flyHumanoid.PlatformStand=flyPlatform;flyHumanoid.AutoRotate=flyAutoRotate end
-        flyHumanoid=nil
+        fly=false
+        if motion and motion.mode=="fly" then releaseMotion() end
         if flyButton then flyButton.Text="Fly  |  OFF";flyButton.BackgroundColor3=base end
     end
     flyButton=action("Fly  |  OFF",function()
         if fly then disableFly();return end
-        config.farm=false;refreshFarm();saveMM2();fly=true;stopMovement();flyButton.Text="Fly  |  ON";flyButton.BackgroundColor3=accent;say("Fly: WASD, E up, Q down")
+        config.farm=false;refreshFarm();saveMM2();stopMovement()
+        fly=true;flyButton.Text="Fly  |  ON";flyButton.BackgroundColor3=accent
+        say("Fly: WASD, E / Space up, Q down")
     end)
     numberSetting("Fly speed (10-100)","flySpeed",10,100)
     section("SESSION")
@@ -1087,34 +1135,23 @@ do
             elseif jumpApplied then hum.JumpPower=jumpOriginal;hum.UseJumpPower=jumpModeOriginal;jumpApplied=false end
         end
         if fly and root and hum and hum.Health>0 then
-            if flyHumanoid~=hum then
-                if flyHumanoid and flyHumanoid.Parent then flyHumanoid.PlatformStand=flyPlatform;flyHumanoid.AutoRotate=flyAutoRotate end
-                flyHumanoid=hum;flyPlatform=hum.PlatformStand;flyAutoRotate=hum.AutoRotate
-            end
-            hum.PlatformStand=false;hum.AutoRotate=false
-            if flyRoot~=root or not flyMover or flyMover.Parent~=root then setupFlightForce(root) end
+            local m=beginMotion(root,hum,"fly")
             local direction=Vector3.zero
             local camera=workspace.CurrentCamera
             if camera and not Input:GetFocusedTextBox() then
                 local cf=camera.CFrame
-                local look=Vector3.new(cf.LookVector.X,0,cf.LookVector.Z)
                 local right=Vector3.new(cf.RightVector.X,0,cf.RightVector.Z)
-                if look.Magnitude>0.01 then look=look.Unit end
                 if right.Magnitude>0.01 then right=right.Unit end
-                if Input:IsKeyDown(Enum.KeyCode.W) then direction=direction+look end
-                if Input:IsKeyDown(Enum.KeyCode.S) then direction=direction-look end
+                if Input:IsKeyDown(Enum.KeyCode.W) then direction=direction+cf.LookVector end
+                if Input:IsKeyDown(Enum.KeyCode.S) then direction=direction-cf.LookVector end
                 if Input:IsKeyDown(Enum.KeyCode.A) then direction=direction-right end
                 if Input:IsKeyDown(Enum.KeyCode.D) then direction=direction+right end
-                if Input:IsKeyDown(Enum.KeyCode.E) then direction=direction+Vector3.yAxis end
+                if Input:IsKeyDown(Enum.KeyCode.E) or Input:IsKeyDown(Enum.KeyCode.Space) then direction=direction+Vector3.yAxis end
                 if Input:IsKeyDown(Enum.KeyCode.Q) then direction=direction-Vector3.yAxis end
             end
             local velocity=direction.Magnitude>0 and direction.Unit*config.flySpeed or Vector3.zero
-            if flyMover:IsA("LinearVelocity") then flyMover.VectorVelocity=velocity else flyMover.Velocity=velocity end
             local heading=Vector3.new(direction.X,0,direction.Z)
-            if heading.Magnitude>0.01 then farmHeading=heading.Unit end
-            if flyAlign then flyAlign.CFrame=CFrame.lookAt(Vector3.zero,farmHeading)
-            else root.CFrame=CFrame.lookAt(root.Position,root.Position+farmHeading) end
-            root.AssemblyAngularVelocity=Vector3.zero
+            driveMotion(m,velocity,dt,heading,18)
         elseif fly then disableFly() end
         if updateFarm then updateFarm(dt,root,hum) end
     end)
@@ -1167,37 +1204,29 @@ do
         if farmRoot and farmRoot~=root then stopMovement() end
         if not moveTarget or not moveTarget.Parent or moveTarget.Transparency>=0.99 then
             moveTarget=nil;farmArrival=nil
-            if not farmRoot then return end
-            root.AssemblyLinearVelocity=Vector3.zero;root.AssemblyAngularVelocity=Vector3.zero
+            if motion and motion.mode=="farm" then driveMotion(motion,Vector3.zero,dt,nil,35) end
             return
         end
-        if farmHumanoid~=hum then
-            farmHumanoid=hum;farmAutoRotate=hum.AutoRotate;farmRoot=root
-        end
-        hum.AutoRotate=false;hum.PlatformStand=false
-        local state=hum:GetState()
-        if state==Enum.HumanoidStateType.FallingDown or state==Enum.HumanoidStateType.Ragdoll or state==Enum.HumanoidStateType.PlatformStanding then
-            hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-        end
-        if hum.Sit then hum.Sit=false end
-        hum:Move(Vector3.zero,false)
+        local m=beginMotion(root,hum,"farm")
+        farmRoot=root
         local target=moveTarget
-        local destination=target.Position+Vector3.new(0,0.65,0)
+        local destination=target.Position+Vector3.new(0,0.3,0)
         local delta=destination-root.Position
-        local horizontal=Vector3.new(delta.X,0,delta.Z)
-        if horizontal.Magnitude>0.15 then farmHeading=horizontal.Unit end
-        local maxStep=config.farmSpeed*math.min(dt,0.1)
-        local nextPos=delta.Magnitude<=maxStep and destination or root.Position+delta.Unit*maxStep
-        root.CFrame=CFrame.lookAt(nextPos,nextPos+farmHeading)
-        root.AssemblyLinearVelocity=Vector3.zero;root.AssemblyAngularVelocity=Vector3.zero
-        if (nextPos-destination).Magnitude<0.15 then
+        local distance=delta.Magnitude
+        local heading=Vector3.new(delta.X,0,delta.Z)
+        -- Slow only in the last few studs so the touch can complete without oscillation.
+        local speed=math.min(config.farmSpeed,distance*12)
+        local desired=distance>0.15 and delta.Unit*speed or Vector3.zero
+        driveMotion(m,desired,dt,heading,distance<5 and 40 or 18)
+        if distance<1.05 then
             farmArrival=farmArrival or os.clock()
-            if os.clock()-farmArrival>=0.18 then
+            if os.clock()-farmArrival>=0.12 then
                 visitedCoins[target]=os.clock();moveTarget=nil;farmArrival=nil
             end
         else farmArrival=nil end
     end
     local lastLobby=inLobby()
+    local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
             pcall(function()
@@ -1206,16 +1235,22 @@ do
                 farmLobby=lobby
                 local container=coinContainer()
                 if root and hum and hum.Health>0 and not fly and not farmRoot and os.clock()>=teleportPauseUntil then
-                    if lobby and not container and hum.FloorMaterial~=Enum.Material.Air then lobbyReturn=CFrame.new(root.Position)
-                    elseif not lobby and container then
-                        mapReturn=CFrame.new(root.Position);mapReturnContainer=container
+                    if hum.FloorMaterial~=Enum.Material.Air and root.CFrame.UpVector.Y>0.8 then
+                        if lobby and (not container or not lobbyReturn) then
+                            if not lobbyReturn then lobbyReturn=CFrame.new(root.Position) end
+                        elseif not lobby and container and (mapReturnContainer~=container or not mapReturn) then
+                            mapReturn=CFrame.new(root.Position);mapReturnContainer=container
+                        end
                     end
                 end
                 if lobby and not lastLobby and config.returnLobby then goLobby() end
                 if lobby~=lastLobby then visitedCoins=setmetatable({},{__mode="k"});stopMovement() end
                 lastLobby=lobby
-                farmFull=config.farm and config.farmMode=="XP + Nearest" and bagFull()
-                local gun=droppedGun()
+                if not config.farm or config.farmMode~="XP + Nearest" or lobby then farmFull=false
+                elseif os.clock()>=nextBagCheck then
+                    nextBagCheck=os.clock()+0.6;farmFull=bagFull()
+                end
+                local gun=(config.gun or config.gunOutline) and droppedGun() or nil
                 if config.gunOutline and gun then
                     if not gunAdornment or gunAdornment.Adornee~=gun then
                         if gunAdornment then gunAdornment:Destroy() end
@@ -1247,7 +1282,7 @@ do
     end)
     stopUtilities=function()
         if not running then return end
-        running=false;stopMovement();disableFly();connection:Disconnect();rosterAdded:Disconnect();rosterRemoving:Disconnect()
+        running=false;stopMovement();disableFly();releaseMotion();connection:Disconnect();collisionConnection:Disconnect();rosterAdded:Disconnect();rosterRemoving:Disconnect()
         if speedHumanoid and speedHumanoid.Parent then
             if speedApplied then speedHumanoid.WalkSpeed=speedOriginal end
             if jumpApplied then speedHumanoid.JumpPower=jumpOriginal;speedHumanoid.UseJumpPower=jumpModeOriginal end
