@@ -474,7 +474,7 @@ local function savePreferences()
         if ok then lastSaved = data end
     end
 end
-local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\053\046\051" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
+local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\053\046\052" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 240 , 246 , 255 ) local muted = Color3 . fromRGB ( 152 , 172 , 199 ) local accent = Color3 . fromRGB ( 40 , 132 , 246 ) 
 panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new ( 0.5 , - 185 , 0.5 , - 177 ) for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\073\109\097\103\101\076\097\098\101\108" ) then v . Position = UDim2 . new ( 0 , 14 , 0 , 14 ) v . Size = UDim2 . new ( 0 , 43 , 0 , 43 ) installSebbiesLogo(v) end end if titleLabel then titleLabel . TextScaled = false titleLabel . TextSize = 22 titleLabel . Font = Enum . Font . GothamBold titleLabel . TextColor3 = ink titleLabel . TextXAlignment = Enum . TextXAlignment . Left titleLabel . Position = UDim2 . new ( 0 , 68 , 0 , 12 ) titleLabel . Size = UDim2 . new ( 1 , - 120 , 0 , 29 ) end if originalButton then originalButton . Position = UDim2 . new ( 0 , 15 , 0 , 88 ) originalButton . Size = UDim2 . new ( 1 , - 30 , 0 , 42 ) originalButton . Font = Enum . Font . GothamBold originalButton . TextSize = 18 originalButton . TextScaled = false originalButton . BorderSizePixel = 0 end local sizeDisplay = add("TextLabel",{
     Name="SebbiesSizeDisplay", Text="Hitbox Size: "..tostring(savedSize),
     BackgroundColor3=Color3.fromRGB(35,126,235), BorderSizePixel=0,
@@ -710,7 +710,19 @@ do
     local farmLobby=true
     local farmFull=false
     local updateFarm,disableFly,refreshFarmUI
-    local lobbyReturn,mapReturn,mapReturnContainer
+    local spawnCache=_G.SebbiesSpawnCache
+    if type(spawnCache)~="table" or spawnCache.job~=game.JobId or spawnCache.place~=game.PlaceId then
+        spawnCache={job=game.JobId,place=game.PlaceId};_G.SebbiesSpawnCache=spawnCache
+    end
+    local lobbyReturn=typeof(spawnCache.lobby)=="CFrame" and spawnCache.lobby or nil
+    local mapReturn,mapReturnContainer
+    if typeof(spawnCache.map)=="CFrame" and typeof(spawnCache.mapContainer)=="Instance"
+        and spawnCache.mapContainer:IsDescendantOf(workspace) then
+        mapReturn=spawnCache.map;mapReturnContainer=spawnCache.mapContainer
+    end
+    local pendingSpawn=true
+    local spawnCharacter=me.Character
+    local spawnNotBefore=os.clock()+0.15
     local teleportPauseUntil=0
     local visitedCoins=setmetatable({},{__mode="k"})
     local speedHumanoid,speedOriginal,jumpOriginal,jumpModeOriginal
@@ -730,8 +742,10 @@ do
         local h=Vector3.new(cf.LookVector.X,0,cf.LookVector.Z)
         return h.Magnitude>0.05 and h.Unit or farmHeading
     end
-    local function flatPose(heading)
-        return CFrame.lookAt(Vector3.zero,heading)*CFrame.Angles(-math.pi/2,0,0)
+    local function movementPose(heading, mode)
+        local upright=CFrame.lookAt(Vector3.zero,heading)
+        if mode=="farm" then return upright*CFrame.Angles(-math.pi/2,0,0) end
+        return upright
     end
     local function stopTracks(hum)
         local animator=hum:FindFirstChildOfClass("Animator")
@@ -794,7 +808,7 @@ do
         end
         hum.Sit=false;hum.AutoRotate=false;hum.PlatformStand=true
         pcall(function() hum:ChangeState(Enum.HumanoidStateType.Physics) end)
-        root.CFrame=CFrame.new(root.Position)*flatPose(m.heading)
+        root.CFrame=CFrame.new(root.Position)*movementPose(m.heading,m.mode)
         root.AssemblyLinearVelocity=Vector3.zero
         root.AssemblyAngularVelocity=Vector3.zero
         m.velocity=Instance.new("BodyVelocity")
@@ -802,7 +816,7 @@ do
         m.velocity.P=25000;m.velocity.Velocity=Vector3.zero;m.velocity.Parent=root
         m.gyro=Instance.new("BodyGyro")
         m.gyro.Name="SebbiesMotionGyro";m.gyro.MaxTorque=Vector3.new(1e9,1e9,1e9)
-        m.gyro.P=35000;m.gyro.D=1000;m.gyro.CFrame=flatPose(m.heading);m.gyro.Parent=root
+        m.gyro.P=35000;m.gyro.D=1000;m.gyro.CFrame=movementPose(m.heading,m.mode);m.gyro.Parent=root
         return m
     end
     local function driveMotion(m,desired,dt,heading,response)
@@ -811,7 +825,7 @@ do
         m.velocityValue=m.velocityValue:Lerp(desired,1-math.exp(-math.min(dt,0.1)*(response or 18)))
         if desired.Magnitude<0.01 and m.velocityValue.Magnitude<0.5 then m.velocityValue=Vector3.zero end
         m.velocity.Velocity=m.velocityValue
-        m.gyro.CFrame=flatPose(m.heading)
+        m.gyro.CFrame=movementPose(m.heading,m.mode)
     end
     local collisionConnection=RunService.Stepped:Connect(function()
         local m=motion
@@ -842,10 +856,16 @@ do
     local function teleportTo(destination)
         local _,root,hum=localCharacter()
         if not root or not hum or hum.Health<=0 or not destination then return false end
-        local cf=typeof(destination)=="CFrame" and destination or destination.CFrame+Vector3.new(0,3,0)
+        local cf
+        if typeof(destination)=="CFrame" then cf=destination
+        elseif destination:IsA("BasePart") and destination:IsDescendantOf(workspace) then
+            local height=destination.Size.Y*0.5+hum.HipHeight+root.Size.Y*0.5+0.3
+            cf=CFrame.new(destination.Position+Vector3.new(0,math.max(3,height),0))
+        else return false end
         stopMovement()
         if fly and disableFly then disableFly() end
         teleportPauseUntil=os.clock()+2
+        pendingSpawn=false
         releaseMotion()
         hum.PlatformStand=false;hum.Sit=false
         root.CFrame=CFrame.new(cf.Position)
@@ -863,12 +883,50 @@ do
             if keys[normalized(item.Name)] then return item end
         end
     end
-    local function spawnIn(scope)
-        if not scope then return nil end
-        if scope:IsA("SpawnLocation") or scope:IsA("BasePart") then return scope end
-        for _,p in ipairs(scope:GetDescendants()) do if p:IsA("SpawnLocation") then return p end end
-        local marker=namedInsensitive(scope,{"LobbySpawn","SpawnLocation","PlayerSpawn","PlayerSpawns","Spawns","Spawn","SpawnPoints","SpawnPoint","SpawnPositions"})
-        return objectPart(marker)
+    local function isLobbyObject(obj)
+        while obj and obj~=workspace do
+            local name=normalized(obj.Name)
+            if name:find("lobby",1,true) or name:find("waitingroom",1,true) then return true end
+            obj=obj.Parent
+        end
+        return false
+    end
+    local spawnNames={spawn=true,spawns=true,spawnpoint=true,spawnpoints=true,
+        spawnlocation=true,spawnlocations=true,spawnposition=true,spawnpositions=true,
+        playerspawn=true,playerspawns=true,playerspawnpoint=true,playerspawnpoints=true,
+        lobbyspawn=true,lobbyspawns=true,lobbyspawnpoint=true,lobbyspawnlocation=true,
+        mapspawn=true,mapspawns=true,roundspawn=true,roundspawns=true}
+    local function spawnMarkers(scope)
+        local result={}
+        if not scope then return result end
+        if scope:IsA("BasePart") and (scope:IsA("SpawnLocation") or spawnNames[normalized(scope.Name)]) then
+            result[#result+1]=scope
+        end
+        for _,obj in ipairs(scope:GetDescendants()) do
+            if obj:IsA("BasePart") then
+                local name=normalized(obj.Name)
+                local named=spawnNames[name] or name:match("^spawn%d+$") or name:match("^playerspawn%d+$") or name:match("^spawnpoint%d+$")
+                local ancestor=obj.Parent
+                while not named and ancestor and ancestor~=scope and ancestor~=workspace do
+                    if spawnNames[normalized(ancestor.Name)] then named=true end
+                    ancestor=ancestor.Parent
+                end
+                if obj:IsA("SpawnLocation") or named then result[#result+1]=obj end
+            end
+        end
+        return result
+    end
+    local function pickSpawn(list,filter)
+        local actual,markers={},{}
+        for _,part in ipairs(list) do
+            if part:IsDescendantOf(workspace) and (not filter or filter(part)) then
+                if part:IsA("SpawnLocation") then
+                    if part.Enabled then actual[#actual+1]=part end
+                else markers[#markers+1]=part end
+            end
+        end
+        if #actual>0 then return actual[math.random(#actual)] end
+        if #markers>0 then return markers[math.random(#markers)] end
     end
     local cachedCoins,nextCoinSearch
     local function coinContainer()
@@ -879,38 +937,49 @@ do
             or namedInsensitive(workspace,{"CoinContainer","CoinContainer_Server","CoinContainerClient","CoinContainer_Client"})
         return cachedCoins
     end
+    local function activeMapScope(container)
+        local map=namedInsensitive(workspace,{"Map","CurrentMap","ActiveMap","RoundMap"})
+        if map and not isLobbyObject(map) then return map end
+        if container then
+            local scope=container.Parent
+            if scope and scope~=workspace then return scope end
+        end
+    end
     local function lobbyPart()
-        -- Prefer a genuine position observed while standing in the lobby.
+        local respawn
+        pcall(function() respawn=me.RespawnLocation end)
+        local container=coinContainer()
+        local map=activeMapScope(container)
+        if respawn and respawn:IsA("SpawnLocation") and respawn:IsDescendantOf(workspace)
+            and (isLobbyObject(respawn) or not map or not respawn:IsDescendantOf(map)) then
+            return respawn
+        end
+        local marked=pickSpawn(spawnMarkers(workspace),function(p) return isLobbyObject(p) end)
+        if marked then return marked end
         if lobbyReturn then return lobbyReturn end
-        local marker=namedInsensitive(workspace,{"LobbySpawn","LobbySpawnLocation","LobbySpawns","LobbySpawnPoint"})
-        local part=spawnIn(marker)
-        if part then return part end
-        local lobby=namedInsensitive(workspace,{"Lobby","LobbyMap","LobbyArea","MainLobby","GameLobby","LobbyRoom"})
-        part=spawnIn(lobby)
-        if part then return part end
+        -- Some experiences use an unnamed SpawnLocation as their reset spawn.
+        local global={}
+        for _,part in ipairs(spawnMarkers(workspace)) do
+            if part:IsA("SpawnLocation") and part.Enabled and (not map or not part:IsDescendantOf(map)) then
+                global[#global+1]=part
+            end
+        end
+        if #global==1 then return global[1] end
         local _,root,hum=localCharacter()
         if inLobby() and root and hum and hum.Health>0 and hum.FloorMaterial~=Enum.Material.Air and not motion then
             return CFrame.new(root.Position)
         end
-        -- Do not guess a floor from a large building/road: the result can land outside the lobby.
-        for _,o in ipairs(workspace:GetDescendants()) do
-            if o:IsA("SpawnLocation") and normalized(o.Name):find("lobby",1,true) then return o end
-        end
     end
     local function mapPart()
         local container=coinContainer()
-        if not container then
-            local map=namedInsensitive(workspace,{"Map","CurrentMap","ActiveMap","RoundMap"})
-            return spawnIn(map)
+        local map=activeMapScope(container)
+        while map and map~=workspace do
+            local marker=pickSpawn(spawnMarkers(map),function(part) return not isLobbyObject(part) end)
+            if marker then return marker end
+            map=map.Parent
         end
-        if mapReturn and mapReturnContainer==container then return mapReturn end
-        local scope=container.Parent
-        while scope and scope~=workspace do
-            local part=spawnIn(scope)
-            if part then return part end
-            scope=scope.Parent
-        end
-        return objectPart(container)
+        if container and mapReturn and mapReturnContainer==container then return mapReturn end
+        return nil
     end
     local function droppedGun()
         return objectPart(findNamed(workspace,{"GunDrop","DroppedGun","DroppedSheriffGun"}))
@@ -930,8 +999,12 @@ do
         end
         if fired then say("Gun pickup requested") else say("Remote pickup unsupported by executor / gun") end
     end
-    local function goLobby() say(teleportTo(lobbyPart()) and "Moved to lobby" or "Lobby destination not exposed") end
-    local function goMap() say(teleportTo(mapPart()) and "Moved to map" or "Map destination not exposed") end
+    local function goLobby()
+        say(teleportTo(lobbyPart()) and "Moved to lobby spawn" or "Lobby spawn not loaded yet")
+    end
+    local function goMap()
+        say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
+    end
     section("ROUND / TELEPORT")
     local teleportRow=row()
     button(teleportRow,"Teleport lobby",0.5,function()
@@ -1234,17 +1307,31 @@ do
                 local lobby=inLobby()
                 farmLobby=lobby
                 local container=coinContainer()
-                if root and hum and hum.Health>0 and not fly and not farmRoot and os.clock()>=teleportPauseUntil then
-                    if hum.FloorMaterial~=Enum.Material.Air and root.CFrame.UpVector.Y>0.8 then
-                        if lobby and (not container or not lobbyReturn) then
-                            if not lobbyReturn then lobbyReturn=CFrame.new(root.Position) end
-                        elseif not lobby and container and (mapReturnContainer~=container or not mapReturn) then
-                            mapReturn=CFrame.new(root.Position);mapReturnContainer=container
+                if me.Character~=spawnCharacter then
+                    spawnCharacter=me.Character;pendingSpawn=true;spawnNotBefore=os.clock()+0.2
+                end
+                if lobby~=lastLobby then
+                    visitedCoins=setmetatable({},{__mode="k"});stopMovement()
+                    pendingSpawn=true;spawnNotBefore=os.clock()+0.4
+                    if not lobby then
+                        mapReturn=nil;mapReturnContainer=nil;spawnCache.map=nil;spawnCache.mapContainer=nil
+                    end
+                end
+                if pendingSpawn and root and hum and hum.Health>0 and not fly and not farmRoot and os.clock()>=math.max(teleportPauseUntil,spawnNotBefore)
+                    and hum.FloorMaterial~=Enum.Material.Air and root.CFrame.UpVector.Y>0.8 then
+                    -- Capture only on a character/round transition, never arbitrary later positions.
+                    if lobby then
+                        if not container or not lobbyReturn then
+                            lobbyReturn=CFrame.new(root.Position);spawnCache.lobby=lobbyReturn
+                            pendingSpawn=false
                         end
+                    elseif container and (not lobbyReturn or (root.Position-lobbyReturn.Position).Magnitude>20) then
+                        mapReturn=CFrame.new(root.Position);mapReturnContainer=container
+                        spawnCache.map=mapReturn;spawnCache.mapContainer=container
+                        pendingSpawn=false
                     end
                 end
                 if lobby and not lastLobby and config.returnLobby then goLobby() end
-                if lobby~=lastLobby then visitedCoins=setmetatable({},{__mode="k"});stopMovement() end
                 lastLobby=lobby
                 if not config.farm or config.farmMode~="XP + Nearest" or lobby then farmFull=false
                 elseif os.clock()>=nextBagCheck then
@@ -1259,7 +1346,7 @@ do
                     end
                 elseif gunAdornment then gunAdornment:Destroy();gunAdornment=nil end
                 if root and hum and hum.Health>0 and not lobby and config.gun and gun then tryGunPickup(root,gun) end
-                if config.farm and root and hum and hum.Health>0 and not lobby and not fly and os.clock()>=teleportPauseUntil and not farmFull then
+                if config.farm and root and hum and hum.Health>0 and not lobby and not fly and os.clock()>=math.max(teleportPauseUntil,spawnNotBefore+0.45) and not farmFull then
                     if not moveTarget or not moveTarget.Parent or moveTarget.Transparency>=0.99 then
                         moveTarget=nearestCoin(root);farmArrival=nil
                         if not moveTarget then stopMovement();say("Waiting for coins")
