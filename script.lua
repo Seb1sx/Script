@@ -332,22 +332,37 @@ local function hasDeadFlag(container)
     return false
 end
 local function isLivingCharacter(character)
-    if not character or not character.Parent or deadCharacters[character] or not character:IsDescendantOf(workspace) then return false end
+    -- Extremely lenient on purpose: Ghost power (and similar invis abilities)
+    -- sets Transparency / LocalTransparencyModifier to 1 and can temporarily
+    -- hide or alter parts. We still want outlines, names and hitbox edges to
+    -- stay attached the entire time.
+    if not character or not character.Parent or deadCharacters[character] then return false end
+    if not character:IsDescendantOf(workspace) then return false end
     if hasDeadFlag(character) then return false end
     local humanoid=character:FindFirstChildOfClass("Humanoid")
     if not humanoid or humanoid.Health<=0 then return false end
     local state=humanoid:GetState()
-    if state==Enum.HumanoidStateType.Dead or state==Enum.HumanoidStateType.Ragdoll or state==Enum.HumanoidStateType.Physics then return false end
-    local head=character:FindFirstChild("Head")
-    local root=character:FindFirstChild("HumanoidRootPart")
-    if not head or not head:IsA("BasePart") or not root or not root:IsA("BasePart") then return false end
-    -- Intentionally ignore Transparency / LocalTransparencyModifier so outlines,
-    -- hitbox edges and name tags stay attached when a character becomes invisible.
-    if humanoid.RootPart and humanoid.RootPart~=root then return false end
+    if state==Enum.HumanoidStateType.Dead or state==Enum.HumanoidStateType.Ragdoll then return false end
     local players=game:GetService("Players")
     local owner=players:GetPlayerFromCharacter(character)
     if not owner or owner.Character~=character or hasDeadFlag(owner) then return false end
+    -- Do NOT require Head / HumanoidRootPart to exist or be opaque.
+    -- Ghost power can leave the character model alive while parts are fully
+    -- transparent or momentarily missing; keep the display record alive.
     return true
+end
+
+local function findDisplayAnchor(character)
+    if not character then return nil end
+    local head=character:FindFirstChild("Head")
+    if head and head:IsA("BasePart") then return head end
+    local root=character:FindFirstChild("HumanoidRootPart")
+    if root and root:IsA("BasePart") then return root end
+    -- Fallback for extreme ghost states: any BasePart still in the model.
+    for _,part in ipairs(character:GetDescendants()) do
+        if part:IsA("BasePart") then return part end
+    end
+    return nil
 end
 local function clearExpansionMarker(root)
     pcall(function()
@@ -1835,11 +1850,18 @@ local function syncHitbox(record,root,color)
         for i=1,12 do
             record.edges[i]=add("BoxHandleAdornment",{
                 Name="SebbiesHitboxEdge",Adornee=root,AlwaysOnTop=true,
-                ZIndex=1,Transparency=0,Color3=color
+                ZIndex=10,Transparency=0,Color3=color,Visible=true
             },overlays)
         end
     end
-    for _,edge in ipairs(record.edges) do edge.Color3=color end
+    -- Re-bind Adornee every tick so Ghost power / part swaps cannot detach the edges.
+    for _,edge in ipairs(record.edges) do
+        edge.Adornee=root
+        edge.Color3=color
+        edge.Visible=true
+        edge.AlwaysOnTop=true
+        edge.Transparency=0
+    end
     if record.edgeSize==root.Size then return end
     record.edgeSize=root.Size
     local sz=root.Size
@@ -1862,8 +1884,13 @@ local function syncHitbox(record,root,color)
 end
 local function syncCharacterOutline(record,character,color)
     if record.edgeRoot or record.edges then clearHitbox(record) end
-    if record.characterOutline and record.characterOutline.Adornee~=character then
-        clearCharacterOutline(record)
+    -- Parent Highlight to the local overlays folder (not the character) so the
+    -- game cannot destroy it when applying Ghost / invisibility. Adornee still
+    -- points at the character model so the outline tracks it.
+    if record.characterOutline then
+        if not record.characterOutline.Parent or record.characterOutline.Adornee~=character then
+            clearCharacterOutline(record)
+        end
     end
     if not record.characterOutline then
         record.characterOutline=add("Highlight",{
@@ -1874,20 +1901,36 @@ local function syncCharacterOutline(record,character,color)
             FillTransparency=1,
             OutlineTransparency=0,
             OutlineColor=color
-        },character)
+        },overlays)
     else
         record.characterOutline.OutlineColor=color
+        record.characterOutline.Enabled=true
+        record.characterOutline.Adornee=character
     end
 end
 local function syncName(record,player,anchor,color)
-    if not anchor or not anchor:IsA("BasePart") then clearName(record);return end
+    if not anchor or not anchor:IsA("BasePart") then
+        -- Try one more time with any remaining part (ghost power edge case)
+        anchor=findDisplayAnchor(record.character)
+        if not anchor then clearName(record);return end
+    end
+    -- Parent BillboardGui to local overlays so it survives character transparency
+    -- changes and any temporary child-cleanup the game does during Ghost.
+    if record.label then
+        if not record.label.Parent then
+            clearName(record)
+        end
+    end
     if not record.label then
         record.label=add("BillboardGui",{Name="SebbiesPlayerName",AlwaysOnTop=true,
-            Size=UDim2.new(0,200,0,32),StudsOffsetWorldSpace=Vector3.new(0,2.7,0),Adornee=anchor},record.character)
+            Size=UDim2.new(0,200,0,32),StudsOffsetWorldSpace=Vector3.new(0,2.7,0),
+            Adornee=anchor,LightInfluence=0},overlays)
         record.text=add("TextLabel",{Size=UDim2.new(1,0,1,0),BackgroundTransparency=1,
-            Font=Enum.Font.GothamBold,TextSize=13,TextStrokeTransparency=0.25,TextWrapped=true},record.label)
+            Font=Enum.Font.GothamBold,TextSize=13,TextStrokeTransparency=0.25,
+            TextWrapped=true,TextStrokeColor3=Color3.new(0,0,0)},record.label)
     end
     record.label.Adornee=anchor
+    record.label.Enabled=true
     record.text.Text=player.DisplayName..(player.DisplayName~=player.Name and " (@"..player.Name..")" or "")
     record.text.TextColor3=color
 end
@@ -1907,16 +1950,19 @@ local function syncDisplay()
                     record={character=character};records[player]=record
                     local currentRecord=record
                     local humanoid=character:FindFirstChildOfClass("Humanoid")
-                    currentRecord.deathConnection=humanoid.Died:Connect(function()
-                        deadCharacters[character]=true
-                        if records[player]==currentRecord then
-                            dispose(currentRecord);records[player]=nil
-                        end
-                    end)
+                    if humanoid then
+                        currentRecord.deathConnection=humanoid.Died:Connect(function()
+                            deadCharacters[character]=true
+                            if records[player]==currentRecord then
+                                dispose(currentRecord);records[player]=nil
+                            end
+                        end)
+                    end
                 end
                 local color=tint(player)
                 local root=character:FindFirstChild("HumanoidRootPart")
                 if root and not root:IsA("BasePart") then root=nil end
+                local anchor=findDisplayAnchor(character)
                 if showHitboxOutline and canShowOutline(player) then
                     if expansionEnabled and root and canExpandRoot(root) then
                         syncHitbox(record,root,color)
@@ -1928,7 +1974,7 @@ local function syncDisplay()
                     clearHitbox(record)
                     clearCharacterOutline(record)
                 end
-                if showNames then syncName(record,player,character:FindFirstChild("Head") or root,color) else clearName(record) end
+                if showNames then syncName(record,player,anchor,color) else clearName(record) end
             elseif record then dispose(record);records[player]=nil end
         end
     end
