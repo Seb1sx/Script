@@ -312,7 +312,7 @@ local function teamRelation(me,other)
     if visualCache[other]=="enemy" then return "enemy" end
     return "neutral"
 end
-local expansionEnabled = true
+local expansionEnabled = false
 local deadCharacters=setmetatable({},{__mode="k"})
 local expansionTag="SebbiesExpandedRoot"
 local function hasDeadFlag(container)
@@ -1664,6 +1664,21 @@ do
         local empty=query~="" and matches==0 and not picker.Visible
         if searchEmpty.Visible~=empty then searchEmpty.Visible=empty end
     end
+    local expansionSwitch=add("TextButton",{
+        Name="SebbiesExpansionSwitch",Text="Hitbox: OFF",TextColor3=ink,
+        Font=Enum.Font.GothamBold,TextSize=14,BackgroundColor3=base,BorderSizePixel=0,
+        Position=UDim2.new(0,0,1,-48),Size=UDim2.new(1,0,0,38),Visible=false
+    },body)
+    round(expansionSwitch,8)
+    dashboardConnections[#dashboardConnections+1]=expansionSwitch.MouseButton1Click:Connect(function()
+        expansionEnabled=not expansionEnabled
+        if not expansionEnabled then
+            for root in pairs(originalHitboxProperties) do restoreHitbox(root) end
+            sweepInactiveHitboxes()
+        end
+        expansionSwitch.Text=expansionEnabled and "Hitbox: ON" or "Hitbox: OFF"
+        expansionSwitch.BackgroundColor3=expansionEnabled and accent or base
+    end)
     local navButtons={}
     local navTitles={"Player & Movement","Hitbox Training","Player Display"}
     local descriptions={
@@ -1673,6 +1688,7 @@ do
     }
     local function openDashboard(index)
         navIndex=index
+        expansionSwitch.Visible=index==2
         pageTitle.Text=navTitles[index]
         pageCaption.Text=descriptions[index]
         for i,b in pairs(navButtons) do
