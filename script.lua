@@ -66,7 +66,7 @@ end
 
 -- Apply expansion only to opponents; restore any previous expansion on team change.
 local originalHitboxProperties = setmetatable({}, {__mode="k"})
-local managedProperties = {"Size","CanCollide","CanQuery","CanTouch","Massless","Transparency","Material","BrickColor"}
+local managedProperties = {"Size","CanCollide","CanQuery","Transparency","Material","BrickColor"}
 -- Shared team resolution for name colors and hitbox filtering.
 -- Unassigned/lobby/spectator players remain neutral (blue).
 local noTeam = {
@@ -375,7 +375,10 @@ local function restoreHitbox(root)
     for _,key in ipairs(managedProperties) do
         if saved[key]~=nil then pcall(function() root[key]=saved[key] end) end
     end
-    if _G.SebbiesRestoreBodyParts then _G.SebbiesRestoreBodyParts(root.Parent) end
+    pcall(function()
+        if saved.CanTouch~=nil then root.CanTouch=saved.CanTouch end
+        if saved.Massless~=nil then root.Massless=saved.Massless end
+    end)
     clearExpansionMarker(root)
 end
 local function canExpandRoot(root)
@@ -395,6 +398,11 @@ local function applyEnemyHitboxProperty(root,property,value)
             local ok,original=pcall(function() return root[key] end)
             if ok then saved[key]=original end
         end
+        -- Also save CanTouch / Massless so we can restore them
+        pcall(function()
+            saved.CanTouch=root.CanTouch
+            saved.Massless=root.Massless
+        end)
         originalHitboxProperties[root]=saved
         markExpansion(root,saved)
         local character=root.Parent
@@ -405,60 +413,14 @@ local function applyEnemyHitboxProperty(root,property,value)
         end)
     end
     root[property]=value
-    -- Knives use touch; guns use query. Keep both enabled on the expanded root
-    -- so any weapon that hits the hitbox volume can register.
+    -- Guns use CanQuery raycasts; knives use CanTouch. Keep both on the expanded
+    -- HumanoidRootPart only — do not resize head/limbs.
     pcall(function()
         root.CanQuery=true
         root.CanTouch=true
         root.Massless=true
-        if property=="Size" or property=="CanCollide" then
-            root.CanCollide=false
-        end
-        if property=="Size" then
-            if _G.SebbiesExpandBodyPartsForKnife then _G.SebbiesExpandBodyPartsForKnife(root.Parent, value.X or value) end
-        end
     end)
 end
-local bodyHitboxParts = {"Head","UpperTorso","LowerTorso","Torso","Left Arm","Right Arm","Left Leg","Right Leg","LeftUpperArm","RightUpperArm","LeftLowerArm","RightLowerArm","LeftHand","RightHand","LeftUpperLeg","RightUpperLeg","LeftLowerLeg","RightLowerLeg","LeftFoot","RightFoot"}
-local originalBodySizes = setmetatable({}, {__mode="k"})
-_G.SebbiesExpandBodyPartsForKnife=function(character, size)
-    if not character then return end
-    local target = math.max(2, (tonumber(size) or 10) * 0.35)
-    for _,name in ipairs(bodyHitboxParts) do
-        local part=character:FindFirstChild(name)
-        if part and part:IsA("BasePart") then
-            if not originalBodySizes[part] then
-                originalBodySizes[part]={Size=part.Size,CanTouch=part.CanTouch,CanQuery=part.CanQuery,Massless=part.Massless}
-            end
-            pcall(function()
-                local o=originalBodySizes[part].Size
-                local scale = target / math.max(o.X, o.Y, o.Z)
-                scale = math.clamp(scale, 1.2, 8)
-                part.Size = o * scale
-                part.CanTouch = true
-                part.CanQuery = true
-                part.Massless = true
-            end)
-        end
-    end
-end
-_G.SebbiesRestoreBodyParts=function(character)
-    if not character then return end
-    for _,name in ipairs(bodyHitboxParts) do
-        local part=character:FindFirstChild(name)
-        local saved=part and originalBodySizes[part]
-        if part and saved then
-            pcall(function()
-                part.Size=saved.Size
-                part.CanTouch=saved.CanTouch
-                part.CanQuery=saved.CanQuery
-                part.Massless=saved.Massless
-            end)
-            originalBodySizes[part]=nil
-        end
-    end
-end
-
 local function restoreClonedExpansion(root)
     -- A game may clone the expanded physical root into a local ragdoll.
     -- Restore only copies bearing our own expansion marker and original values.
@@ -1516,7 +1478,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V5.4"
+        subtitle.Text="CONTROL CENTER  /  V5.5"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1532,7 +1494,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V5.4",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V5.5",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1654,7 +1616,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.4" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.5" end
         filterControls()
     end
     for index=2,#navTitles do
