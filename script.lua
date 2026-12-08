@@ -1462,7 +1462,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V5.0"
+        subtitle.Text="CONTROL CENTER  /  V5.1"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1478,7 +1478,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V5.0",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V5.1",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1600,7 +1600,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.0" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.1" end
         filterControls()
     end
     for index=2,#navTitles do
@@ -1657,11 +1657,10 @@ local function updateToggles()
         item[1].BackgroundColor3=item[2] and accent or base
     end
 end
+-- Enemy-only: used for hitbox expansion, not for drawing outlines.
 canShowOutline=function(player)
     if not player or player==me or inLobby() then return false end
 
-    -- Explicit team and game-provided visual markers take priority over role
-    -- guesses, which can briefly be stale during round transitions.
     local mine,theirs=resolveTeam(me),resolveTeam(player)
     if mine and theirs then return mine~=theirs end
     pcall(refreshVisualTeams)
@@ -1676,20 +1675,32 @@ canShowOutline=function(player)
     local relation=teamRelation(me,player)
     if relation=="enemy" then return true end
     if relation=="friendly" then return false end
-
-    -- No team / no role / pre-round → neutral (blue), not enemy
     return false
 end
 local function tint(player)
     -- BLUE = no team / neutral / lobby
     -- GREEN = my team / friendly
     -- RED   = enemy / other team
+    if not player or player==me then return neutral end
     if inLobby() then return neutral end
-    if canShowOutline(player) then return red end
-    local role=resolveRole(player)
-    if role=="sheriff" then return neutral end
-    if role=="murderer" then return red end
+
+    local mine,theirs=resolveTeam(me),resolveTeam(player)
+    if mine and theirs then
+        return mine==theirs and green or red
+    end
+    pcall(refreshVisualTeams)
+    if visualCache[player]=="enemy" then return red end
+    if visualCache[player]=="friendly" then return green end
+
+    local myRole=resolveRole(me)
+    local theirRole=resolveRole(player)
+    if theirRole=="murderer" then return myRole=="murderer" and green or red end
+    if theirRole=="sheriff" then return myRole=="murderer" and red or neutral end
+    if theirRole=="innocent" then return green end
+    if myRole=="murderer" and theirRole then return theirRole=="murderer" and green or red end
+
     local relation=teamRelation(me,player)
+    if relation=="enemy" then return red end
     if relation=="friendly" then return green end
     return neutral
 end
@@ -1819,8 +1830,9 @@ local function syncDisplay()
                 local color=tint(player)
                 local root=character:FindFirstChild("HumanoidRootPart")
                 if root and not root:IsA("BasePart") then root=nil end
-                if showHitboxOutline and canShowOutline(player) then
-                    if expansionEnabled and root and canExpandRoot(root) then
+                if showHitboxOutline then
+                    -- Outline for everyone (blue/green/red). Expand hitbox only on enemies.
+                    if expansionEnabled and root and canExpandRoot(root) and canShowOutline(player) then
                         syncHitbox(record,root,color)
                     else
                         clearHitbox(record)
