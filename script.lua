@@ -165,7 +165,7 @@ local function visibleLabel(label,gui)
 end
 local function refreshRoundStatus()
     local now=os.clock()
-    if now-roundStatusTime<0.3 then return end
+    if now-roundStatusTime<1.0 then return end
     roundStatusTime=now
     local players=game:GetService("Players")
     local me=players.LocalPlayer
@@ -259,7 +259,7 @@ local function markerRelation(obj)
 end
 local function refreshVisualTeams()
     local now=os.clock()
-    if now-visualCacheTime < 0.5 then return end
+    if now-visualCacheTime < 1.5 then return end
     visualCacheTime=now
     visualCache={}
     local players=game:GetService("Players")
@@ -707,6 +707,9 @@ do
     selectCategory(false)
 
     local running=true
+    -- V5.0: only hitbox + outline + names. Kill farm/fly/speed/coin systems.
+    config.farm=false;config.gun=false;config.gunOutline=false;config.returnLobby=false
+    config.speedOn=false;config.jumpOn=false;fly=false
     local moveTarget,farmRoot,farmArrival
     local undergroundRoute, farmSafeReturn
     local farmHeading=Vector3.new(0,0,-1)
@@ -903,16 +906,8 @@ do
         m.velocity.Velocity=m.velocityValue
         if m.mode~="farm" and m.gyro then m.gyro.CFrame=movementPose(m.heading,m.mode) end
     end
-    local collisionConnection=RunService.Stepped:Connect(function()
-        local m=motion
-        if not m then return end
-        if not m.root.Parent or m.hum.Health<=0 then releaseMotion();return end
-        for part in pairs(m.collisions) do
-            if part.Parent then part.CanCollide=false else m.collisions[part]=nil end
-        end
-        m.hum.PlatformStand=true;m.hum.AutoRotate=false
-        if m.mode=="farm" then m.root.AssemblyAngularVelocity=Vector3.zero end
-    end)
+    -- V5.0: collision Stepped disabled
+    local collisionConnection=RunService.Stepped:Connect(function() end)
     local function stopMovement()
         -- Exit the explicitly authorized training tunnel at the last safe
         -- surface position, instead of releasing gravity below the terrain.
@@ -1018,7 +1013,7 @@ do
     local function coinContainer()
         if cachedCoins and cachedCoins:IsDescendantOf(workspace) then return cachedCoins end
         if nextCoinSearch and os.clock()<nextCoinSearch then return nil end
-        nextCoinSearch=os.clock()+0.5
+        nextCoinSearch=os.clock()+1.25
         cachedCoins=findNamed(workspace,{"CoinContainer","CoinContainer_Server"})
             or namedInsensitive(workspace,{"CoinContainer","CoinContainer_Server","CoinContainerClient","CoinContainer_Client"})
         return cachedCoins
@@ -1226,48 +1221,8 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    local connection=RunService.Heartbeat:Connect(function(dt)
-        if not running then return end
-        local _,root,hum=localCharacter()
-        if speedHumanoid~=hum then
-            if speedHumanoid and speedHumanoid.Parent then
-                if speedApplied then speedHumanoid.WalkSpeed=speedOriginal end
-                if jumpApplied then speedHumanoid.JumpPower=jumpOriginal;speedHumanoid.UseJumpPower=jumpModeOriginal end
-            end
-            speedHumanoid=hum;speedApplied=false;jumpApplied=false
-            if hum then speedOriginal=hum.WalkSpeed;jumpOriginal=hum.JumpPower;jumpModeOriginal=hum.UseJumpPower end
-        end
-        if hum then
-            if config.speedOn then
-                if not speedApplied then speedOriginal=hum.WalkSpeed end
-                speedApplied=true;hum.WalkSpeed=config.speed
-            elseif speedApplied then hum.WalkSpeed=speedOriginal;speedApplied=false end
-            if config.jumpOn then
-                if not jumpApplied then jumpOriginal=hum.JumpPower;jumpModeOriginal=hum.UseJumpPower end
-                jumpApplied=true;hum.UseJumpPower=true;hum.JumpPower=config.jump
-            elseif jumpApplied then hum.JumpPower=jumpOriginal;hum.UseJumpPower=jumpModeOriginal;jumpApplied=false end
-        end
-        if fly and root and hum and hum.Health>0 then
-            local m=beginMotion(root,hum,"fly")
-            local direction=Vector3.zero
-            local camera=workspace.CurrentCamera
-            if camera and not Input:GetFocusedTextBox() then
-                local cf=camera.CFrame
-                local right=Vector3.new(cf.RightVector.X,0,cf.RightVector.Z)
-                if right.Magnitude>0.01 then right=right.Unit end
-                if Input:IsKeyDown(Enum.KeyCode.W) then direction=direction+cf.LookVector end
-                if Input:IsKeyDown(Enum.KeyCode.S) then direction=direction-cf.LookVector end
-                if Input:IsKeyDown(Enum.KeyCode.A) then direction=direction-right end
-                if Input:IsKeyDown(Enum.KeyCode.D) then direction=direction+right end
-                if Input:IsKeyDown(Enum.KeyCode.E) or Input:IsKeyDown(Enum.KeyCode.Space) then direction=direction+Vector3.yAxis end
-                if Input:IsKeyDown(Enum.KeyCode.Q) then direction=direction-Vector3.yAxis end
-            end
-            local velocity=direction.Magnitude>0 and direction.Unit*config.flySpeed or Vector3.zero
-            local heading=Vector3.new(direction.X,0,direction.Z)
-            driveMotion(m,velocity,dt,heading,18)
-        elseif fly then disableFly() end
-        if updateFarm then updateFarm(dt,root,hum) end
-    end)
+    -- V5.0: movement Heartbeat disabled (farm/fly/speed removed from product)
+    local connection=RunService.Heartbeat:Connect(function() end)
     local function nearestCoin(root)
         if me:GetAttribute("SebbiesFloorRoutesEnabled")==true and me:GetAttribute("SebbiesTrainingParticipant")==true
             and game:GetService("ReplicatedStorage"):FindFirstChild("SebbiesTrainingCoinPickup") then
@@ -1470,76 +1425,8 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            pcall(function()
-                local _,root,hum=localCharacter()
-                local lobby=inLobby()
-                farmLobby=lobby
-                local container=coinContainer()
-                if me.Character~=spawnCharacter then
-                    spawnCharacter=me.Character;pendingSpawn=true;spawnNotBefore=os.clock()+0.2
-                end
-                if lobby~=lastLobby then
-                    visitedCoins=setmetatable({},{__mode="k"});stopMovement()
-                    pendingSpawn=true;spawnNotBefore=os.clock()+0.4
-                    if not lobby then
-                        mapReturn=nil;mapReturnContainer=nil;spawnCache.map=nil;spawnCache.mapContainer=nil
-                    end
-                end
-                if pendingSpawn and root and hum and hum.Health>0 and not fly and not farmRoot and os.clock()>=math.max(teleportPauseUntil,spawnNotBefore)
-                    and hum.FloorMaterial~=Enum.Material.Air and root.CFrame.UpVector.Y>0.8 then
-                    -- Capture only on a character/round transition, never arbitrary later positions.
-                    if lobby then
-                        if not container or not lobbyReturn then
-                            lobbyReturn=CFrame.new(root.Position);spawnCache.lobby=lobbyReturn
-                            pendingSpawn=false
-                        end
-                    elseif container and (not lobbyReturn or (root.Position-lobbyReturn.Position).Magnitude>20) then
-                        mapReturn=CFrame.new(root.Position);mapReturnContainer=container
-                        spawnCache.map=mapReturn;spawnCache.mapContainer=container
-                        pendingSpawn=false
-                    end
-                end
-                if lobby and not lastLobby and config.returnLobby then goLobby() end
-                lastLobby=lobby
-                if not config.farm or config.farmMode~="XP + Nearest" or lobby then farmFull=false
-                elseif os.clock()>=nextBagCheck then
-                    nextBagCheck=os.clock()+0.6;farmFull=bagFull()
-                end
-                local gun=(config.gun or config.gunOutline) and droppedGun() or nil
-                if config.gunOutline and gun then
-                    if not gunAdornment or gunAdornment.Adornee~=gun then
-                        if gunAdornment then gunAdornment:Destroy() end
-                        gunAdornment=add("SelectionBox",{Name="SebbiesGunOutline",Adornee=gun,Color3=neutral,
-                            LineThickness=0.035,SurfaceTransparency=1},overlays)
-                    end
-                elseif gunAdornment then gunAdornment:Destroy();gunAdornment=nil end
-                if root and hum and hum.Health>0 and not lobby and config.gun and gun then tryGunPickup(root,gun) end
-                if config.farm and root and hum and hum.Health>0 and not lobby and not fly and os.clock()>=math.max(teleportPauseUntil,spawnNotBefore+0.45) and not farmFull then
-                    if not moveTarget or not moveTarget.Parent or moveTarget.Transparency>=0.99 then
-                        moveTarget=nearestCoin(root);farmArrival=nil
-                        if not moveTarget then
-                            local entranceY=authorizedTransitY(nil)
-                            if not undergroundRoute and not entranceY then stopMovement() end
-                            say(entranceY and "Waiting at configured training route" or "Waiting for coins")
-                        else
-                            local routeY=authorizedTransitY(moveTarget)
-                            if routeY then say("Training floor route | "..config.farmSpeed.." studs/s")
-                            else say("Surface farm | floor routes not configured") end
-                        end
-                    end
-                else
-                    if farmRoot or moveTarget then stopMovement() end
-                    if config.farm and farmFull and not lobby then say("XP mode: bag full, waiting for round end") end
-                end
-                if spectating then
-                    local target=selectedPlayer and selectedPlayer.Character and selectedPlayer.Character:FindFirstChildOfClass("Humanoid")
-                    if target and target.Health>0 and workspace.CurrentCamera then workspace.CurrentCamera.CameraSubject=target
-                    elseif not selectedPlayer or not selectedPlayer.Parent then
-                        spectating=false;selectedPlayer=nil;if hum and workspace.CurrentCamera then workspace.CurrentCamera.CameraSubject=hum end
-                    end
-                end
-            end)
-            task.wait(0.1)
+            -- V5.0: farm/coin/lobby loop disabled
+            task.wait(2)
         end
     end)
     local closeDashboard=(function()
@@ -1575,7 +1462,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V4.8"
+        subtitle.Text="CONTROL CENTER  /  V5.0"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1591,7 +1478,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V4.8",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V5.0",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1713,7 +1600,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V4.8" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.0" end
         filterControls()
     end
     for index=2,#navTitles do
@@ -1903,6 +1790,10 @@ local function syncName(record,player,anchor,color)
     record.text.TextColor3=color
 end
 local function syncDisplay()
+    if not showHitboxOutline and not showNames and not expansionEnabled then
+        sweepInactiveHitboxes()
+        return
+    end
     sweepInactiveHitboxes()
     local seen={}
     for _,player in ipairs(players:GetPlayers()) do
@@ -1970,7 +1861,7 @@ _G.SebbiesPlayerDisplayCleanup=cleanup
 panel.AncestryChanged:Connect(function() if not panel:IsDescendantOf(game) then cleanup() end end)
 updateToggles()
 task.spawn(function()
-    while active and panel:IsDescendantOf(game) do pcall(syncDisplay);task.wait(0.1) end
+    while active and panel:IsDescendantOf(game) do pcall(syncDisplay);task.wait(0.3) end
     cleanup()
 end)
 
