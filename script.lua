@@ -1,4 +1,4 @@
---[[ v1.0.0 https://wearedevs.net/obfuscator ]] 
+wa--[[ v1.0.0 https://wearedevs.net/obfuscator ]] 
 local function installSebbiesLogo(logo)
     -- Embedded image supplied by the user, stretched to a square.
     -- The image label itself is retained so the original rotation animation is unchanged.
@@ -165,7 +165,7 @@ local function visibleLabel(label,gui)
 end
 local function refreshRoundStatus()
     local now=os.clock()
-    if now-roundStatusTime<0.5 then return end
+    if now-roundStatusTime<0.3 then return end
     roundStatusTime=now
     local players=game:GetService("Players")
     local me=players.LocalPlayer
@@ -185,6 +185,10 @@ local function refreshRoundStatus()
     isLobby=lobby
     if lobby then roundRoleCache=setmetatable({},{__mode="k"}) end
 end
+local function inLobby()
+    pcall(refreshRoundStatus)
+    return isLobby
+end
 local function visibleWeaponRole(player)
     -- Only actual visible/replicated Tool instances, never cosmetic accessories.
     local function inspect(container)
@@ -198,22 +202,6 @@ local function visibleWeaponRole(player)
         end
     end
     return inspect(player.Character) or inspect(player:FindFirstChildOfClass("Backpack"))
-end
-local function anyRoundRolePresent()
-    -- Does not call resolveRole / inLobby (would recurse). Uses raw metadata only.
-    local players=game:GetService("Players")
-    for _,p in ipairs(players:GetPlayers()) do
-        if metadataRole(p) or visibleWeaponRole(p) then return true end
-    end
-    return false
-end
-local function inLobby()
-    pcall(refreshRoundStatus)
-    if isLobby then return true end
-    -- Extra safety: before roles are assigned (or after round wipe) treat as lobby
-    -- so nobody is outlined red while waiting.
-    if not anyRoundRolePresent() then return true end
-    return false
 end
 local function resolveRole(player)
     if not player or inLobby() then return nil end
@@ -271,7 +259,7 @@ local function markerRelation(obj)
 end
 local function refreshVisualTeams()
     local now=os.clock()
-    if now-visualCacheTime < 1.0 then return end
+    if now-visualCacheTime < 0.5 then return end
     visualCacheTime=now
     visualCache={}
     local players=game:GetService("Players")
@@ -344,37 +332,22 @@ local function hasDeadFlag(container)
     return false
 end
 local function isLivingCharacter(character)
-    -- Extremely lenient on purpose: Ghost power (and similar invis abilities)
-    -- sets Transparency / LocalTransparencyModifier to 1 and can temporarily
-    -- hide or alter parts. We still want outlines, names and hitbox edges to
-    -- stay attached the entire time.
-    if not character or not character.Parent or deadCharacters[character] then return false end
-    if not character:IsDescendantOf(workspace) then return false end
+    if not character or not character.Parent or deadCharacters[character] or not character:IsDescendantOf(workspace) then return false end
     if hasDeadFlag(character) then return false end
     local humanoid=character:FindFirstChildOfClass("Humanoid")
     if not humanoid or humanoid.Health<=0 then return false end
     local state=humanoid:GetState()
-    if state==Enum.HumanoidStateType.Dead or state==Enum.HumanoidStateType.Ragdoll then return false end
+    if state==Enum.HumanoidStateType.Dead or state==Enum.HumanoidStateType.Ragdoll or state==Enum.HumanoidStateType.Physics then return false end
+    local head=character:FindFirstChild("Head")
+    local root=character:FindFirstChild("HumanoidRootPart")
+    if not head or not head:IsA("BasePart") or not root or not root:IsA("BasePart") then return false end
+    -- Keep outlines/names/hitbox when Ghost (or similar) makes the character invisible.
+    -- Do not treat high Transparency / LocalTransparencyModifier as "dead".
+    if humanoid.RootPart and humanoid.RootPart~=root then return false end
     local players=game:GetService("Players")
     local owner=players:GetPlayerFromCharacter(character)
     if not owner or owner.Character~=character or hasDeadFlag(owner) then return false end
-    -- Do NOT require Head / HumanoidRootPart to exist or be opaque.
-    -- Ghost power can leave the character model alive while parts are fully
-    -- transparent or momentarily missing; keep the display record alive.
     return true
-end
-
-local function findDisplayAnchor(character)
-    if not character then return nil end
-    local head=character:FindFirstChild("Head")
-    if head and head:IsA("BasePart") then return head end
-    local root=character:FindFirstChild("HumanoidRootPart")
-    if root and root:IsA("BasePart") then return root end
-    -- Fallback for extreme ghost states: any BasePart still in the model.
-    for _,part in ipairs(character:GetDescendants()) do
-        if part:IsA("BasePart") then return part end
-    end
-    return nil
 end
 local function clearExpansionMarker(root)
     pcall(function()
@@ -1046,7 +1019,7 @@ do
     local function coinContainer()
         if cachedCoins and cachedCoins:IsDescendantOf(workspace) then return cachedCoins end
         if nextCoinSearch and os.clock()<nextCoinSearch then return nil end
-        nextCoinSearch=os.clock()+1.0
+        nextCoinSearch=os.clock()+0.5
         cachedCoins=findNamed(workspace,{"CoinContainer","CoinContainer_Server"})
             or namedInsensitive(workspace,{"CoinContainer","CoinContainer_Server","CoinContainerClient","CoinContainer_Client"})
         return cachedCoins
@@ -1567,7 +1540,7 @@ do
                     end
                 end
             end)
-            task.wait(0.25)
+            task.wait(0.1)
         end
     end)
     local closeDashboard=(function()
@@ -1603,7 +1576,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V4.6"
+        subtitle.Text="CONTROL CENTER  /  V4.7"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1619,7 +1592,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V4.6",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V4.7",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1741,7 +1714,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V4.6" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V4.7" end
         filterControls()
     end
     for index=2,#navTitles do
@@ -1818,18 +1791,21 @@ canShowOutline=function(player)
     if relation=="enemy" then return true end
     if relation=="friendly" then return false end
 
-    -- No roles / no teams / pre-round or neutral lobby state.
-    -- Do NOT treat everyone as an enemy just because data is missing.
-    -- Only show outline when we have positive evidence the other player is an opponent.
+    -- No team / no role / pre-round → do not treat as enemy.
     return false
 end
 local function tint(player)
-    if inLobby() then return green end
+    -- BLUE = no team / neutral / lobby
+    -- GREEN = my team / friendly
+    -- RED   = enemy / other team
+    if inLobby() then return neutral end
     if canShowOutline(player) then return red end
     local role=resolveRole(player)
     if role=="sheriff" then return neutral end
     if role=="murderer" then return red end
-    return green
+    local relation=teamRelation(me,player)
+    if relation=="friendly" then return green end
+    return neutral
 end
 local function clearCharacterOutline(record)
     if record.characterOutline then
@@ -1864,18 +1840,11 @@ local function syncHitbox(record,root,color)
         for i=1,12 do
             record.edges[i]=add("BoxHandleAdornment",{
                 Name="SebbiesHitboxEdge",Adornee=root,AlwaysOnTop=true,
-                ZIndex=10,Transparency=0,Color3=color,Visible=true
+                ZIndex=1,Transparency=0,Color3=color
             },overlays)
         end
     end
-    -- Re-bind Adornee every tick so Ghost power / part swaps cannot detach the edges.
-    for _,edge in ipairs(record.edges) do
-        edge.Adornee=root
-        edge.Color3=color
-        edge.Visible=true
-        edge.AlwaysOnTop=true
-        edge.Transparency=0
-    end
+    for _,edge in ipairs(record.edges) do edge.Color3=color end
     if record.edgeSize==root.Size then return end
     record.edgeSize=root.Size
     local sz=root.Size
@@ -1896,33 +1865,9 @@ local function syncHitbox(record,root,color)
         end
     end
 end
-local function isCharacterInvisible(character)
-    if not character then return true end
-    local head=character:FindFirstChild("Head")
-    local root=character:FindFirstChild("HumanoidRootPart")
-    local part=head or root
-    if not part or not part:IsA("BasePart") then return true end
-    return (part.Transparency or 0)>=0.95 or (part.LocalTransparencyModifier or 0)>=0.95
-end
-
 local function syncCharacterOutline(record,character,color)
-    -- Prefer the classic full-body Highlight outline when the character is visible.
-    -- When Ghost makes the model fully transparent, Highlight often stops drawing,
-    -- so fall back to the proven 12-edge system only in that case.
-    clearHitbox(record) -- never show the small root box while expansion is off
-    if not character then
-        clearCharacterOutline(record)
-        return
-    end
-    if isCharacterInvisible(character) then
-        -- Ghost / full invisibility: use edges so something still shows
-        clearCharacterOutline(record)
-        local root=character:FindFirstChild("HumanoidRootPart")
-        if not root or not root:IsA("BasePart") then root=findDisplayAnchor(character) end
-        if root then syncHitbox(record,root,color) end
-        return
-    end
-    -- Visible character → normal full-body Highlight outline
+    if record.edgeRoot or record.edges then clearHitbox(record) end
+    -- Parent to local overlays so Ghost / transparency cannot wipe the outline.
     if record.characterOutline then
         if not record.characterOutline.Parent or record.characterOutline.Adornee~=character then
             clearCharacterOutline(record)
@@ -1945,25 +1890,15 @@ local function syncCharacterOutline(record,character,color)
     end
 end
 local function syncName(record,player,anchor,color)
-    if not anchor or not anchor:IsA("BasePart") then
-        -- Try one more time with any remaining part (ghost power edge case)
-        anchor=findDisplayAnchor(record.character)
-        if not anchor then clearName(record);return end
-    end
-    -- Parent BillboardGui to local overlays so it survives character transparency
-    -- changes and any temporary child-cleanup the game does during Ghost.
-    if record.label then
-        if not record.label.Parent then
-            clearName(record)
-        end
-    end
+    if not anchor or not anchor:IsA("BasePart") then clearName(record);return end
+    -- Parent to local overlays so the tag survives Ghost transparency.
+    if record.label and not record.label.Parent then clearName(record) end
     if not record.label then
         record.label=add("BillboardGui",{Name="SebbiesPlayerName",AlwaysOnTop=true,
             Size=UDim2.new(0,200,0,32),StudsOffsetWorldSpace=Vector3.new(0,2.7,0),
             Adornee=anchor,LightInfluence=0},overlays)
         record.text=add("TextLabel",{Size=UDim2.new(1,0,1,0),BackgroundTransparency=1,
-            Font=Enum.Font.GothamBold,TextSize=13,TextStrokeTransparency=0.25,
-            TextWrapped=true,TextStrokeColor3=Color3.new(0,0,0)},record.label)
+            Font=Enum.Font.GothamBold,TextSize=13,TextStrokeTransparency=0.25,TextWrapped=true},record.label)
     end
     record.label.Adornee=anchor
     record.label.Enabled=true
@@ -1986,45 +1921,37 @@ local function syncDisplay()
                     record={character=character};records[player]=record
                     local currentRecord=record
                     local humanoid=character:FindFirstChildOfClass("Humanoid")
-                    if humanoid then
-                        currentRecord.deathConnection=humanoid.Died:Connect(function()
-                            deadCharacters[character]=true
-                            if records[player]==currentRecord then
-                                dispose(currentRecord);records[player]=nil
-                            end
-                        end)
-                    end
+                    currentRecord.deathConnection=humanoid.Died:Connect(function()
+                        deadCharacters[character]=true
+                        if records[player]==currentRecord then
+                            dispose(currentRecord);records[player]=nil
+                        end
+                    end)
                 end
                 local color=tint(player)
                 local root=character:FindFirstChild("HumanoidRootPart")
                 if root and not root:IsA("BasePart") then root=nil end
-                local anchor=findDisplayAnchor(character)
                 if showHitboxOutline and canShowOutline(player) then
                     if expansionEnabled and root and canExpandRoot(root) then
-                        -- Expanded hitbox mode: edges around the enlarged root
-                        clearCharacterOutline(record)
                         syncHitbox(record,root,color)
                     else
-                        -- Normal outline mode: full-body Highlight (edges only if Ghost)
+                        clearHitbox(record)
                         syncCharacterOutline(record,character,color)
                     end
                 else
                     clearHitbox(record)
                     clearCharacterOutline(record)
                 end
-                if showNames then syncName(record,player,anchor,color) else clearName(record) end
+                if showNames then syncName(record,player,character:FindFirstChild("Head") or root,color) else clearName(record) end
             elseif record then dispose(record);records[player]=nil end
         end
     end
     for player,record in pairs(records) do if not seen[player] then dispose(record);records[player]=nil end end
-    -- Clean orphaned edges only
     for _,edge in ipairs(overlays:GetChildren()) do
         if edge:IsA("BoxHandleAdornment") and edge.Name=="SebbiesHitboxEdge" then
             local root=edge.Adornee
             local owner=root and players:GetPlayerFromCharacter(root.Parent)
-            local keep=root and owner and canShowOutline(owner) and isLivingCharacter(root.Parent)
-                and (expansionEnabled or isCharacterInvisible(root.Parent))
-            if not keep then edge:Destroy() end
+            if not root or not owner or not canShowOutline(owner) or not canExpandRoot(root) then edge:Destroy() end
         end
     end
 end
@@ -2046,7 +1973,7 @@ _G.SebbiesPlayerDisplayCleanup=cleanup
 panel.AncestryChanged:Connect(function() if not panel:IsDescendantOf(game) then cleanup() end end)
 updateToggles()
 task.spawn(function()
-    while active and panel:IsDescendantOf(game) do pcall(syncDisplay);task.wait(0.25) end
+    while active and panel:IsDescendantOf(game) do pcall(syncDisplay);task.wait(0.1) end
     cleanup()
 end)
 
