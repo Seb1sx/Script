@@ -66,7 +66,7 @@ end
 
 -- Apply expansion only to opponents; restore any previous expansion on team change.
 local originalHitboxProperties = setmetatable({}, {__mode="k"})
-local managedProperties = {"Size","CanCollide","CanQuery","Transparency","Material","BrickColor"}
+local managedProperties = {"Size","CanCollide","CanQuery","CanTouch","Massless","Transparency","Material","BrickColor"}
 -- Shared team resolution for name colors and hitbox filtering.
 -- Unassigned/lobby/spectator players remain neutral (blue).
 local noTeam = {
@@ -375,6 +375,7 @@ local function restoreHitbox(root)
     for _,key in ipairs(managedProperties) do
         if saved[key]~=nil then pcall(function() root[key]=saved[key] end) end
     end
+    if _G.SebbiesRestoreBodyParts then _G.SebbiesRestoreBodyParts(root.Parent) end
     clearExpansionMarker(root)
 end
 local function canExpandRoot(root)
@@ -404,7 +405,60 @@ local function applyEnemyHitboxProperty(root,property,value)
         end)
     end
     root[property]=value
+    -- Knives use touch; guns use query. Keep both enabled on the expanded root
+    -- so any weapon that hits the hitbox volume can register.
+    pcall(function()
+        root.CanQuery=true
+        root.CanTouch=true
+        root.Massless=true
+        if property=="Size" or property=="CanCollide" then
+            root.CanCollide=false
+        end
+        if property=="Size" then
+            if _G.SebbiesExpandBodyPartsForKnife then _G.SebbiesExpandBodyPartsForKnife(root.Parent, value.X or value) end
+        end
+    end)
 end
+local bodyHitboxParts = {"Head","UpperTorso","LowerTorso","Torso","Left Arm","Right Arm","Left Leg","Right Leg","LeftUpperArm","RightUpperArm","LeftLowerArm","RightLowerArm","LeftHand","RightHand","LeftUpperLeg","RightUpperLeg","LeftLowerLeg","RightLowerLeg","LeftFoot","RightFoot"}
+local originalBodySizes = setmetatable({}, {__mode="k"})
+_G.SebbiesExpandBodyPartsForKnife=function(character, size)
+    if not character then return end
+    local target = math.max(2, (tonumber(size) or 10) * 0.35)
+    for _,name in ipairs(bodyHitboxParts) do
+        local part=character:FindFirstChild(name)
+        if part and part:IsA("BasePart") then
+            if not originalBodySizes[part] then
+                originalBodySizes[part]={Size=part.Size,CanTouch=part.CanTouch,CanQuery=part.CanQuery,Massless=part.Massless}
+            end
+            pcall(function()
+                local o=originalBodySizes[part].Size
+                local scale = target / math.max(o.X, o.Y, o.Z)
+                scale = math.clamp(scale, 1.2, 8)
+                part.Size = o * scale
+                part.CanTouch = true
+                part.CanQuery = true
+                part.Massless = true
+            end)
+        end
+    end
+end
+_G.SebbiesRestoreBodyParts=function(character)
+    if not character then return end
+    for _,name in ipairs(bodyHitboxParts) do
+        local part=character:FindFirstChild(name)
+        local saved=part and originalBodySizes[part]
+        if part and saved then
+            pcall(function()
+                part.Size=saved.Size
+                part.CanTouch=saved.CanTouch
+                part.CanQuery=saved.CanQuery
+                part.Massless=saved.Massless
+            end)
+            originalBodySizes[part]=nil
+        end
+    end
+end
+
 local function restoreClonedExpansion(root)
     -- A game may clone the expanded physical root into a local ragdoll.
     -- Restore only copies bearing our own expansion marker and original values.
@@ -1462,7 +1516,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V5.2"
+        subtitle.Text="CONTROL CENTER  /  V5.4"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1478,7 +1532,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V5.2",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V5.4",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1600,7 +1654,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.2" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.4" end
         filterControls()
     end
     for index=2,#navTitles do
@@ -1725,6 +1779,12 @@ local function dispose(record)
     if record.deathConnection then record.deathConnection:Disconnect();record.deathConnection=nil end
     clearHitbox(record)
     clearCharacterOutline(record)
+    if record.limbOutlines then
+        for _,box in pairs(record.limbOutlines) do
+            if box and box.Parent then box:Destroy() end
+        end
+        record.limbOutlines=nil
+    end
     clearName(record)
 end
 local function syncHitbox(record,root,color)
@@ -1770,75 +1830,95 @@ local function isFullyInvisible(character)
     return (part.Transparency or 0)>=0.95 or (part.LocalTransparencyModifier or 0)>=0.95
 end
 
-local function syncGhostOutlineEdges(record,character,root,color)
-    -- Highlight cannot draw on fully transparent Ghost models. Use thin edges
-    -- around the full character bounds so the outline still appears the same color.
-    if not root then clearHitbox(record);return end
+local function clearLimbOutlines(record)
+    if record.limbOutlines then
+        for _,box in pairs(record.limbOutlines) do
+            if box and box.Parent then box:Destroy() end
+        end
+    end
+    record.limbOutlines=nil
+end
+
+local function syncGhostLimbOutlines(record,character,color)
+    -- Highlight cannot draw on fully transparent meshes. Outline each body part
+    -- individually so the shape still follows the character (not one big box).
     clearCharacterOutline(record)
-    local ok,cf,size=pcall(function()
-        local c,s=character:GetBoundingBox()
-        return c,s
-    end)
-    if not ok or not cf or not size then
-        size=root.Size
-        cf=root.CFrame
-    end
-    local rel=root.CFrame:ToObjectSpace(cf)
-    if not record.edges then
-        record.edges={}
-        record.edgeRoot=root
-        for i=1,12 do
-            record.edges[i]=add("BoxHandleAdornment",{
-                Name="SebbiesHitboxEdge",Adornee=root,AlwaysOnTop=true,
-                ZIndex=1,Transparency=0,Color3=color
-            },overlays)
+    if record.edges then clearHitbox(record) end
+    if not record.limbOutlines then record.limbOutlines={} end
+    local seen={}
+    for _,part in ipairs(character:GetChildren()) do
+        if part:IsA("BasePart") and part.Name~="HumanoidRootPart" then
+            seen[part]=true
+            local box=record.limbOutlines[part]
+            if not box or not box.Parent then
+                box=add("SelectionBox",{
+                    Name="SebbiesLimbOutline",
+                    Adornee=part,
+                    Color3=color,
+                    LineThickness=0.03,
+                    SurfaceTransparency=1,
+                    Transparency=0
+                },overlays)
+                record.limbOutlines[part]=box
+            else
+                box.Adornee=part
+                box.Color3=color
+                box.Visible=true
+                box.LineThickness=0.03
+                box.SurfaceTransparency=1
+            end
         end
     end
-    for _,edge in ipairs(record.edges) do
-        edge.Adornee=root
-        edge.Color3=color
-        edge.Visible=true
-        edge.AlwaysOnTop=true
-        edge.Transparency=0
-    end
-    local sz=size
-    local hx,hy,hz=sz.X/2,sz.Y/2,sz.Z/2
-    local thickness=0.04
-    local index=0
-    for _,a in ipairs({-1,1}) do
-        for _,b in ipairs({-1,1}) do
-            index=index+1
-            record.edges[index].Size=Vector3.new(sz.X+thickness,thickness,thickness)
-            record.edges[index].CFrame=rel*CFrame.new(0,a*hy,b*hz)
-            index=index+1
-            record.edges[index].Size=Vector3.new(thickness,sz.Y+thickness,thickness)
-            record.edges[index].CFrame=rel*CFrame.new(a*hx,0,b*hz)
-            index=index+1
-            record.edges[index].Size=Vector3.new(thickness,thickness,sz.Z+thickness)
-            record.edges[index].CFrame=rel*CFrame.new(a*hx,b*hy,0)
+    -- Also outline accessories handles for fuller body shape
+    for _,acc in ipairs(character:GetChildren()) do
+        if acc:IsA("Accessory") then
+            local handle=acc:FindFirstChild("Handle")
+            if handle and handle:IsA("BasePart") then
+                seen[handle]=true
+                local box=record.limbOutlines[handle]
+                if not box or not box.Parent then
+                    box=add("SelectionBox",{
+                        Name="SebbiesLimbOutline",
+                        Adornee=handle,
+                        Color3=color,
+                        LineThickness=0.025,
+                        SurfaceTransparency=1,
+                        Transparency=0
+                    },overlays)
+                    record.limbOutlines[handle]=box
+                else
+                    box.Adornee=handle
+                    box.Color3=color
+                    box.Visible=true
+                end
+            end
         end
     end
-    record.edgeSize=sz
-    record.edgeRoot=root
+    for part,box in pairs(record.limbOutlines) do
+        if not seen[part] or not part.Parent then
+            if box and box.Parent then box:Destroy() end
+            record.limbOutlines[part]=nil
+        end
+    end
 end
 
 local function syncCharacterOutline(record,character,color)
     if not character then
         clearHitbox(record)
         clearCharacterOutline(record)
+        clearLimbOutlines(record)
         return
     end
-    local root=character:FindFirstChild("HumanoidRootPart")
-    if root and not root:IsA("BasePart") then root=nil end
 
-    -- Ghost / full invisibility: Highlight draws nothing on transparent meshes.
-    -- Fall back to a full-body edge outline in the same color so it still shows.
+    -- Ghost / full invisibility: per-limb SelectionBox so outline follows the
+    -- character shape instead of a single bounding box.
     if isFullyInvisible(character) then
-        syncGhostOutlineEdges(record,character,root,color)
+        syncGhostLimbOutlines(record,character,color)
         return
     end
 
-    -- Visible character: normal Highlight outline (original look)
+    -- Visible: normal Highlight outline (original look). Clear any ghost limbs.
+    clearLimbOutlines(record)
     if record.edgeRoot or record.edges then clearHitbox(record) end
     if record.characterOutline then
         if not record.characterOutline.Parent or record.characterOutline.Adornee~=character then
