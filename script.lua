@@ -1,4 +1,4 @@
-wa--[[ v1.0.0 https://wearedevs.net/obfuscator ]] 
+--[[ v1.0.0 https://wearedevs.net/obfuscator ]] 
 local function installSebbiesLogo(logo)
     -- Embedded image supplied by the user, stretched to a square.
     -- The image label itself is retained so the original rotation animation is unchanged.
@@ -341,8 +341,7 @@ local function isLivingCharacter(character)
     local head=character:FindFirstChild("Head")
     local root=character:FindFirstChild("HumanoidRootPart")
     if not head or not head:IsA("BasePart") or not root or not root:IsA("BasePart") then return false end
-    -- Keep outlines/names/hitbox when Ghost (or similar) makes the character invisible.
-    -- Do not treat high Transparency / LocalTransparencyModifier as "dead".
+    -- Keep outline/name/hitbox when Ghost makes the character invisible
     if humanoid.RootPart and humanoid.RootPart~=root then return false end
     local players=game:GetService("Players")
     local owner=players:GetPlayerFromCharacter(character)
@@ -1576,7 +1575,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V4.7"
+        subtitle.Text="CONTROL CENTER  /  V4.8"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1592,7 +1591,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V4.7",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V4.8",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1714,7 +1713,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V4.7" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V4.8" end
         filterControls()
     end
     for index=2,#navTitles do
@@ -1791,7 +1790,7 @@ canShowOutline=function(player)
     if relation=="enemy" then return true end
     if relation=="friendly" then return false end
 
-    -- No team / no role / pre-round → do not treat as enemy.
+    -- No team / no role / pre-round → neutral (blue), not enemy
     return false
 end
 local function tint(player)
@@ -1867,7 +1866,6 @@ local function syncHitbox(record,root,color)
 end
 local function syncCharacterOutline(record,character,color)
     if record.edgeRoot or record.edges then clearHitbox(record) end
-    -- Parent to local overlays so Ghost / transparency cannot wipe the outline.
     if record.characterOutline then
         if not record.characterOutline.Parent or record.characterOutline.Adornee~=character then
             clearCharacterOutline(record)
@@ -1891,7 +1889,6 @@ local function syncCharacterOutline(record,character,color)
 end
 local function syncName(record,player,anchor,color)
     if not anchor or not anchor:IsA("BasePart") then clearName(record);return end
-    -- Parent to local overlays so the tag survives Ghost transparency.
     if record.label and not record.label.Parent then clearName(record) end
     if not record.label then
         record.label=add("BillboardGui",{Name="SebbiesPlayerName",AlwaysOnTop=true,
