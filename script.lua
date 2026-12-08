@@ -372,16 +372,9 @@ local function restoreHitbox(root)
     if not saved then return end
     originalHitboxProperties[root]=nil
     if saved.deathConnection then saved.deathConnection:Disconnect() end
-    -- Destroy follower hitbox part; never leave a resized root behind
+    -- Only destroy our local anchored part. Never touch the remote character.
     pcall(function()
-        local character=root and root.Parent
-        if character then
-            local hb=character:FindFirstChild("SebbiesHitboxPart")
-            if hb then hb:Destroy() end
-        end
-        if saved.hitboxPart and saved.hitboxPart.Parent then
-            saved.hitboxPart:Destroy()
-        end
+        if saved.hitboxPart then saved.hitboxPart:Destroy() end
     end)
     clearExpansionMarker(root)
 end
@@ -393,41 +386,17 @@ local function canExpandRoot(root)
         and owner.Character:FindFirstChild("HumanoidRootPart")==root
         and not inLobby() and canShowOutline and canShowOutline(owner)
 end
-local function getOrCreateHitboxPart(root)
-    local character=root.Parent
-    if not character then return nil end
-    local hb=character:FindFirstChild("SebbiesHitboxPart")
-    if hb and hb:IsA("BasePart") then return hb end
-    hb=Instance.new("Part")
-    hb.Name="SebbiesHitboxPart"
-    hb.Anchored=false
-    hb.CanCollide=false
-    hb.CanQuery=true
-    hb.CanTouch=true
-    hb.Massless=true
-    hb.Transparency=1
-    hb.CastShadow=false
-    hb.Material=Enum.Material.SmoothPlastic
-    hb.Size=Vector3.new(10,10,10)
-    hb.CFrame=root.CFrame
-    hb.Parent=character
-    local weld=Instance.new("WeldConstraint")
-    weld.Name="SebbiesHitboxWeld"
-    weld.Part0=root
-    weld.Part1=hb
-    weld.Parent=hb
-    return hb
-end
-
+-- Local-only hitbox parts (anchored). Never weld/parent physics to other players
+-- or resize their HumanoidRootPart — that freezes them / teleports them on screen.
 local function applyEnemyHitboxProperty(root,property,value)
     if not canExpandRoot(root) then restoreHitbox(root);return end
     local saved=originalHitboxProperties[root]
     if not saved then
-        saved={mode="follower"}
+        saved={mode="anchored"}
         originalHitboxProperties[root]=saved
         markExpansion(root,saved)
         local character=root.Parent
-        local humanoid=character:FindFirstChildOfClass("Humanoid")
+        local humanoid=character and character:FindFirstChildOfClass("Humanoid")
         if humanoid then
             saved.deathConnection=humanoid.Died:Connect(function()
                 deadCharacters[character]=true
@@ -435,40 +404,44 @@ local function applyEnemyHitboxProperty(root,property,value)
             end)
         end
     end
-    -- Do NOT resize the real HumanoidRootPart (that offsets the character).
-    -- Apply size/transparency/query to a welded local follower part instead.
-    local hb=getOrCreateHitboxPart(root)
-    if not hb then return end
-    saved.hitboxPart=hb
-    if property=="Size" and typeof(value)=="Vector3" then
-        hb.Size=value
-        hb.CFrame=root.CFrame
-    elseif property=="Transparency" and type(value)=="number" then
-        -- Keep the physical part fully invisible; visual is the edge outline only
-        hb.Transparency=1
-    elseif property=="CanCollide" then
+    local hb=saved.hitboxPart
+    if not hb or not hb.Parent then
+        hb=Instance.new("Part")
+        hb.Name="SebbiesHitboxPart"
+        hb.Anchored=true
         hb.CanCollide=false
-    elseif property=="CanQuery" then
-        hb.CanQuery=true
-    elseif property=="Material" or property=="BrickColor" then
-        -- ignore visual material on the invisible follower
-    else
-        pcall(function() hb[property]=value end)
-    end
-    pcall(function()
         hb.CanQuery=true
         hb.CanTouch=true
         hb.Massless=true
-        hb.CanCollide=false
         hb.Transparency=1
-        if not hb:FindFirstChild("SebbiesHitboxWeld") then
-            local weld=Instance.new("WeldConstraint")
-            weld.Name="SebbiesHitboxWeld"
-            weld.Part0=root
-            weld.Part1=hb
-            weld.Parent=hb
-        end
+        hb.CastShadow=false
+        hb.Material=Enum.Material.SmoothPlastic
+        hb.Size=Vector3.new(10,10,10)
         hb.CFrame=root.CFrame
+        local folder=workspace:FindFirstChild("SebbiesHitboxParts")
+        if not folder then
+            folder=Instance.new("Folder")
+            folder.Name="SebbiesHitboxParts"
+            folder.Parent=workspace
+        end
+        hb.Parent=folder
+        saved.hitboxPart=hb
+    end
+    if property=="Size" and typeof(value)=="Vector3" then
+        hb.Size=value
+    elseif property=="Transparency" then
+        hb.Transparency=1
+    end
+    pcall(function()
+        hb.Anchored=true
+        hb.CanCollide=false
+        hb.CanQuery=true
+        hb.CanTouch=true
+        hb.Massless=true
+        hb.Transparency=1
+        if root and root.Parent then
+            hb.CFrame=root.CFrame
+        end
     end)
 end
 local function restoreClonedExpansion(root)
@@ -1528,7 +1501,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V5.6"
+        subtitle.Text="CONTROL CENTER  /  V5.7"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1544,7 +1517,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V5.6",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V5.7",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1666,7 +1639,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.6" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.7" end
         filterControls()
     end
     for index=2,#navTitles do
@@ -1802,12 +1775,15 @@ end
 local function syncHitbox(record,root,color)
     clearCharacterOutline(record)
     if not root then clearHitbox(record);return end
-    -- Prefer the follower hitbox part so the drawn box matches the real kill volume
+    local saved=originalHitboxProperties[root]
     local adornee=root
-    local character=root.Parent
-    if character then
-        local hb=character:FindFirstChild("SebbiesHitboxPart")
-        if hb and hb:IsA("BasePart") then adornee=hb end
+    if saved and saved.hitboxPart and saved.hitboxPart.Parent then
+        adornee=saved.hitboxPart
+        -- Keep anchored part locked to their live position (no weld = no freeze)
+        pcall(function()
+            adornee.Anchored=true
+            adornee.CFrame=root.CFrame
+        end)
     end
     if record.edgeRoot~=adornee then clearHitbox(record) end
     if not record.edges then
