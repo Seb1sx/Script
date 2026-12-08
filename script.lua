@@ -536,7 +536,7 @@ local function option(y,title,detail)
     round(toggle)
     return toggle
 end
-local hitboxToggle=option(0,"Hitbox outline","Separate box outline")
+local hitboxToggle=option(0,"Player outline","Character outline when hitbox is off")
 local namesToggle=option(70,"Player names","Display names above characters")
 add("TextLabel",{Text="GREEN / RED  |  SHERIFF: BLUE",BackgroundTransparency=1,TextColor3=muted,
     Font=Enum.Font.GothamBold,TextSize=10,Position=UDim2.new(0,0,0,150),Size=UDim2.new(1,0,0,22)},page)
@@ -1783,6 +1783,12 @@ end
 local function canShowOutline(player)
     return not inLobby() and teamRelation(me,player)=="enemy"
 end
+local function clearCharacterOutline(record)
+    if record.characterOutline then
+        record.characterOutline:Destroy()
+        record.characterOutline=nil
+    end
+end
 local function clearHitbox(record)
     if record.edges then for _,edge in ipairs(record.edges) do edge:Destroy() end end
     record.edges=nil
@@ -1797,9 +1803,11 @@ end
 local function dispose(record)
     if record.deathConnection then record.deathConnection:Disconnect();record.deathConnection=nil end
     clearHitbox(record)
+    clearCharacterOutline(record)
     clearName(record)
 end
 local function syncHitbox(record,root,color)
+    clearCharacterOutline(record)
     if record.edgeRoot~=root then clearHitbox(record) end
     if not root then return end
     if not record.edges then
@@ -1831,6 +1839,25 @@ local function syncHitbox(record,root,color)
             record.edges[index].Size=Vector3.new(thickness,thickness,sz.Z+thickness)
             record.edges[index].CFrame=CFrame.new(a*hx,b*hy,0)
         end
+    end
+end
+local function syncCharacterOutline(record,character,color)
+    if record.edgeRoot or record.edges then clearHitbox(record) end
+    if record.characterOutline and record.characterOutline.Adornee~=character then
+        clearCharacterOutline(record)
+    end
+    if not record.characterOutline then
+        record.characterOutline=add("Highlight",{
+            Name="SebbiesCharacterOutline",
+            Adornee=character,
+            Enabled=true,
+            DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,
+            FillTransparency=1,
+            OutlineTransparency=0,
+            OutlineColor=color
+        },overlays)
+    else
+        record.characterOutline.OutlineColor=color
     end
 end
 local function syncName(record,player,anchor,color)
@@ -1871,7 +1898,17 @@ local function syncDisplay()
                 local color=tint(player)
                 local root=character:FindFirstChild("HumanoidRootPart")
                 if root and not root:IsA("BasePart") then root=nil end
-                if showHitboxOutline and root and canShowOutline(player) and canExpandRoot(root) then syncHitbox(record,root,color) else clearHitbox(record) end
+                if showHitboxOutline and canShowOutline(player) then
+                    if expansionEnabled and root and canExpandRoot(root) then
+                        syncHitbox(record,root,color)
+                    else
+                        clearHitbox(record)
+                        syncCharacterOutline(record,character,color)
+                    end
+                else
+                    clearHitbox(record)
+                    clearCharacterOutline(record)
+                end
                 if showNames then syncName(record,player,character:FindFirstChild("Head") or root,color) else clearName(record) end
             elseif record then dispose(record);records[player]=nil end
         end
