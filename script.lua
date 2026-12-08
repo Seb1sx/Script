@@ -294,7 +294,7 @@ local function refreshVisualTeams()
             local snapshot=originalHitboxProperties[root]
             local original=snapshot and snapshot.BrickColor
             local relation=colorRelation(original and original.Color or root.Color)
-            if relation=="friendly" then visualCache[player]="friendly" end
+            if relation then visualCache[player]=relation end
         end
     end
 end
@@ -313,6 +313,7 @@ local function teamRelation(me,other)
     return "neutral"
 end
 local expansionEnabled = false
+local canShowOutline -- defined with the player display helpers below
 local deadCharacters=setmetatable({},{__mode="k"})
 local expansionTag="SebbiesExpandedRoot"
 local function hasDeadFlag(container)
@@ -382,7 +383,7 @@ local function canExpandRoot(root)
     local owner=players:GetPlayerFromCharacter(root.Parent)
     return owner~=nil and owner~=players.LocalPlayer and owner.Character==root.Parent
         and owner.Character:FindFirstChild("HumanoidRootPart")==root
-        and not inLobby() and teamRelation(players.LocalPlayer,owner)=="enemy"
+        and not inLobby() and canShowOutline and canShowOutline(owner)
 end
 local function applyEnemyHitboxProperty(root,property,value)
     if not canExpandRoot(root) then restoreHitbox(root);return end
@@ -1769,19 +1770,36 @@ local function updateToggles()
         item[1].BackgroundColor3=item[2] and accent or base
     end
 end
+canShowOutline=function(player)
+    if not player or player==me or inLobby() then return false end
+
+    -- Explicit team and game-provided visual markers take priority over role
+    -- guesses, which can briefly be stale during round transitions.
+    local mine,theirs=resolveTeam(me),resolveTeam(player)
+    if mine and theirs then return mine~=theirs end
+    pcall(refreshVisualTeams)
+    if visualCache[player]=="enemy" then return true end
+    if visualCache[player]=="friendly" then return false end
+
+    local myRole=resolveRole(me)
+    local theirRole=resolveRole(player)
+    if theirRole=="murderer" then return myRole~="murderer" end
+    if myRole=="murderer" then return theirRole~="murderer" end
+
+    local relation=teamRelation(me,player)
+    if relation=="enemy" then return true end
+    if relation=="friendly" then return false end
+
+    -- MM2 can omit replicated role/team data. Keep unknown opponents visible
+    -- instead of losing their outline and hitbox marker.
+    return true
+end
 local function tint(player)
     if inLobby() then return green end
+    if canShowOutline(player) then return red end
     local role=resolveRole(player)
     if role=="sheriff" then return neutral end
-    if role=="murderer" then return red end
-    if role=="innocent" then return green end
-    local relation=teamRelation(me,player)
-    if relation=="friendly" then return green end
-    if relation=="enemy" then return red end
     return green
-end
-local function canShowOutline(player)
-    return not inLobby() and teamRelation(me,player)=="enemy"
 end
 local function clearCharacterOutline(record)
     if record.characterOutline then
@@ -1855,7 +1873,7 @@ local function syncCharacterOutline(record,character,color)
             FillTransparency=1,
             OutlineTransparency=0,
             OutlineColor=color
-        },overlays)
+        },character)
     else
         record.characterOutline.OutlineColor=color
     end
