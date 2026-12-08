@@ -185,10 +185,6 @@ local function refreshRoundStatus()
     isLobby=lobby
     if lobby then roundRoleCache=setmetatable({},{__mode="k"}) end
 end
-local function inLobby()
-    pcall(refreshRoundStatus)
-    return isLobby
-end
 local function visibleWeaponRole(player)
     -- Only actual visible/replicated Tool instances, never cosmetic accessories.
     local function inspect(container)
@@ -202,6 +198,22 @@ local function visibleWeaponRole(player)
         end
     end
     return inspect(player.Character) or inspect(player:FindFirstChildOfClass("Backpack"))
+end
+local function anyRoundRolePresent()
+    -- Does not call resolveRole / inLobby (would recurse). Uses raw metadata only.
+    local players=game:GetService("Players")
+    for _,p in ipairs(players:GetPlayers()) do
+        if metadataRole(p) or visibleWeaponRole(p) then return true end
+    end
+    return false
+end
+local function inLobby()
+    pcall(refreshRoundStatus)
+    if isLobby then return true end
+    -- Extra safety: before roles are assigned (or after round wipe) treat as lobby
+    -- so nobody is outlined red while waiting.
+    if not anyRoundRolePresent() then return true end
+    return false
 end
 local function resolveRole(player)
     if not player or inLobby() then return nil end
@@ -1555,7 +1567,7 @@ do
                     end
                 end
             end)
-            task.wait(0.2)
+            task.wait(0.25)
         end
     end)
     local closeDashboard=(function()
@@ -1591,7 +1603,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V6.5"
+        subtitle.Text="CONTROL CENTER  /  V4.6"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1607,7 +1619,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V6.5",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V4.6",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1729,7 +1741,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.5" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V4.6" end
         filterControls()
     end
     for index=2,#navTitles do
@@ -1806,15 +1818,17 @@ canShowOutline=function(player)
     if relation=="enemy" then return true end
     if relation=="friendly" then return false end
 
-    -- MM2 can omit replicated role/team data. Keep unknown opponents visible
-    -- instead of losing their outline and hitbox marker.
-    return true
+    -- No roles / no teams / pre-round or neutral lobby state.
+    -- Do NOT treat everyone as an enemy just because data is missing.
+    -- Only show outline when we have positive evidence the other player is an opponent.
+    return false
 end
 local function tint(player)
     if inLobby() then return green end
     if canShowOutline(player) then return red end
     local role=resolveRole(player)
     if role=="sheriff" then return neutral end
+    if role=="murderer" then return red end
     return green
 end
 local function clearCharacterOutline(record)
@@ -1882,20 +1896,53 @@ local function syncHitbox(record,root,color)
         end
     end
 end
+local function isCharacterInvisible(character)
+    if not character then return true end
+    local head=character:FindFirstChild("Head")
+    local root=character:FindFirstChild("HumanoidRootPart")
+    local part=head or root
+    if not part or not part:IsA("BasePart") then return true end
+    return (part.Transparency or 0)>=0.95 or (part.LocalTransparencyModifier or 0)>=0.95
+end
+
 local function syncCharacterOutline(record,character,color)
-    -- Highlight fails on fully-transparent Ghost models. Use the same 12-edge
-    -- BoxHandleAdornment system that already works during invisibility.
-    -- When expansion is off we just draw edges around the real root size.
-    clearCharacterOutline(record)
-    local root=character and character:FindFirstChild("HumanoidRootPart")
-    if not root or not root:IsA("BasePart") then
-        root=findDisplayAnchor(character)
-    end
-    if not root then
-        clearHitbox(record)
+    -- Prefer the classic full-body Highlight outline when the character is visible.
+    -- When Ghost makes the model fully transparent, Highlight often stops drawing,
+    -- so fall back to the proven 12-edge system only in that case.
+    clearHitbox(record) -- never show the small root box while expansion is off
+    if not character then
+        clearCharacterOutline(record)
         return
     end
-    syncHitbox(record,root,color)
+    if isCharacterInvisible(character) then
+        -- Ghost / full invisibility: use edges so something still shows
+        clearCharacterOutline(record)
+        local root=character:FindFirstChild("HumanoidRootPart")
+        if not root or not root:IsA("BasePart") then root=findDisplayAnchor(character) end
+        if root then syncHitbox(record,root,color) end
+        return
+    end
+    -- Visible character → normal full-body Highlight outline
+    if record.characterOutline then
+        if not record.characterOutline.Parent or record.characterOutline.Adornee~=character then
+            clearCharacterOutline(record)
+        end
+    end
+    if not record.characterOutline then
+        record.characterOutline=add("Highlight",{
+            Name="SebbiesCharacterOutline",
+            Adornee=character,
+            Enabled=true,
+            DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,
+            FillTransparency=1,
+            OutlineTransparency=0,
+            OutlineColor=color
+        },overlays)
+    else
+        record.characterOutline.OutlineColor=color
+        record.characterOutline.Enabled=true
+        record.characterOutline.Adornee=character
+    end
 end
 local function syncName(record,player,anchor,color)
     if not anchor or not anchor:IsA("BasePart") then
@@ -1953,11 +2000,12 @@ local function syncDisplay()
                 if root and not root:IsA("BasePart") then root=nil end
                 local anchor=findDisplayAnchor(character)
                 if showHitboxOutline and canShowOutline(player) then
-                    -- Both expanded and normal outline use the same edge system
-                    -- (Highlight is unreliable on fully transparent Ghost models).
                     if expansionEnabled and root and canExpandRoot(root) then
+                        -- Expanded hitbox mode: edges around the enlarged root
+                        clearCharacterOutline(record)
                         syncHitbox(record,root,color)
                     else
+                        -- Normal outline mode: full-body Highlight (edges only if Ghost)
                         syncCharacterOutline(record,character,color)
                     end
                 else
@@ -1969,14 +2017,14 @@ local function syncDisplay()
         end
     end
     for player,record in pairs(records) do if not seen[player] then dispose(record);records[player]=nil end end
-    -- Only clean up orphaned edges that no longer belong to a living opponent.
+    -- Clean orphaned edges only
     for _,edge in ipairs(overlays:GetChildren()) do
         if edge:IsA("BoxHandleAdornment") and edge.Name=="SebbiesHitboxEdge" then
             local root=edge.Adornee
             local owner=root and players:GetPlayerFromCharacter(root.Parent)
-            if not root or not owner or not canShowOutline(owner) or not isLivingCharacter(root.Parent) then
-                edge:Destroy()
-            end
+            local keep=root and owner and canShowOutline(owner) and isLivingCharacter(root.Parent)
+                and (expansionEnabled or isCharacterInvisible(root.Parent))
+            if not keep then edge:Destroy() end
         end
     end
 end
@@ -1998,7 +2046,7 @@ _G.SebbiesPlayerDisplayCleanup=cleanup
 panel.AncestryChanged:Connect(function() if not panel:IsDescendantOf(game) then cleanup() end end)
 updateToggles()
 task.spawn(function()
-    while active and panel:IsDescendantOf(game) do pcall(syncDisplay);task.wait(0.2) end
+    while active and panel:IsDescendantOf(game) do pcall(syncDisplay);task.wait(0.25) end
     cleanup()
 end)
 
