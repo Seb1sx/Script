@@ -341,7 +341,8 @@ local function isLivingCharacter(character)
     local head=character:FindFirstChild("Head")
     local root=character:FindFirstChild("HumanoidRootPart")
     if not head or not head:IsA("BasePart") or not root or not root:IsA("BasePart") then return false end
-    if head.Transparency>=0.99 or head.LocalTransparencyModifier>=0.99 then return false end
+    -- Intentionally ignore Transparency / LocalTransparencyModifier so outlines,
+    -- hitbox edges and name tags stay attached when a character becomes invisible.
     if humanoid.RootPart and humanoid.RootPart~=root then return false end
     local players=game:GetService("Players")
     local owner=players:GetPlayerFromCharacter(character)
