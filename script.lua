@@ -1462,7 +1462,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V5.1"
+        subtitle.Text="CONTROL CENTER  /  V5.2"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1478,7 +1478,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V5.1",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V5.2",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1600,7 +1600,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.1" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.2" end
         filterControls()
     end
     for index=2,#navTitles do
@@ -1762,7 +1762,83 @@ local function syncHitbox(record,root,color)
         end
     end
 end
+local function isFullyInvisible(character)
+    local head=character and character:FindFirstChild("Head")
+    local root=character and character:FindFirstChild("HumanoidRootPart")
+    local part=(head and head:IsA("BasePart") and head) or (root and root:IsA("BasePart") and root)
+    if not part then return true end
+    return (part.Transparency or 0)>=0.95 or (part.LocalTransparencyModifier or 0)>=0.95
+end
+
+local function syncGhostOutlineEdges(record,character,root,color)
+    -- Highlight cannot draw on fully transparent Ghost models. Use thin edges
+    -- around the full character bounds so the outline still appears the same color.
+    if not root then clearHitbox(record);return end
+    clearCharacterOutline(record)
+    local ok,cf,size=pcall(function()
+        local c,s=character:GetBoundingBox()
+        return c,s
+    end)
+    if not ok or not cf or not size then
+        size=root.Size
+        cf=root.CFrame
+    end
+    local rel=root.CFrame:ToObjectSpace(cf)
+    if not record.edges then
+        record.edges={}
+        record.edgeRoot=root
+        for i=1,12 do
+            record.edges[i]=add("BoxHandleAdornment",{
+                Name="SebbiesHitboxEdge",Adornee=root,AlwaysOnTop=true,
+                ZIndex=1,Transparency=0,Color3=color
+            },overlays)
+        end
+    end
+    for _,edge in ipairs(record.edges) do
+        edge.Adornee=root
+        edge.Color3=color
+        edge.Visible=true
+        edge.AlwaysOnTop=true
+        edge.Transparency=0
+    end
+    local sz=size
+    local hx,hy,hz=sz.X/2,sz.Y/2,sz.Z/2
+    local thickness=0.04
+    local index=0
+    for _,a in ipairs({-1,1}) do
+        for _,b in ipairs({-1,1}) do
+            index=index+1
+            record.edges[index].Size=Vector3.new(sz.X+thickness,thickness,thickness)
+            record.edges[index].CFrame=rel*CFrame.new(0,a*hy,b*hz)
+            index=index+1
+            record.edges[index].Size=Vector3.new(thickness,sz.Y+thickness,thickness)
+            record.edges[index].CFrame=rel*CFrame.new(a*hx,0,b*hz)
+            index=index+1
+            record.edges[index].Size=Vector3.new(thickness,thickness,sz.Z+thickness)
+            record.edges[index].CFrame=rel*CFrame.new(a*hx,b*hy,0)
+        end
+    end
+    record.edgeSize=sz
+    record.edgeRoot=root
+end
+
 local function syncCharacterOutline(record,character,color)
+    if not character then
+        clearHitbox(record)
+        clearCharacterOutline(record)
+        return
+    end
+    local root=character:FindFirstChild("HumanoidRootPart")
+    if root and not root:IsA("BasePart") then root=nil end
+
+    -- Ghost / full invisibility: Highlight draws nothing on transparent meshes.
+    -- Fall back to a full-body edge outline in the same color so it still shows.
+    if isFullyInvisible(character) then
+        syncGhostOutlineEdges(record,character,root,color)
+        return
+    end
+
+    -- Visible character: normal Highlight outline (original look)
     if record.edgeRoot or record.edges then clearHitbox(record) end
     if record.characterOutline then
         if not record.characterOutline.Parent or record.characterOutline.Adornee~=character then
@@ -1851,7 +1927,10 @@ local function syncDisplay()
         if edge:IsA("BoxHandleAdornment") and edge.Name=="SebbiesHitboxEdge" then
             local root=edge.Adornee
             local owner=root and players:GetPlayerFromCharacter(root.Parent)
-            if not root or not owner or not canShowOutline(owner) or not canExpandRoot(root) then edge:Destroy() end
+            local char=root and root.Parent
+            local keep=root and owner and isLivingCharacter(char) and showHitboxOutline
+                and (canExpandRoot(root) or isFullyInvisible(char))
+            if not keep then edge:Destroy() end
         end
     end
 end
