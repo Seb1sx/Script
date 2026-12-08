@@ -165,7 +165,7 @@ local function visibleLabel(label,gui)
 end
 local function refreshRoundStatus()
     local now=os.clock()
-    if now-roundStatusTime<0.3 then return end
+    if now-roundStatusTime<0.5 then return end
     roundStatusTime=now
     local players=game:GetService("Players")
     local me=players.LocalPlayer
@@ -259,7 +259,7 @@ local function markerRelation(obj)
 end
 local function refreshVisualTeams()
     local now=os.clock()
-    if now-visualCacheTime < 0.5 then return end
+    if now-visualCacheTime < 1.0 then return end
     visualCacheTime=now
     visualCache={}
     local players=game:GetService("Players")
@@ -1034,7 +1034,7 @@ do
     local function coinContainer()
         if cachedCoins and cachedCoins:IsDescendantOf(workspace) then return cachedCoins end
         if nextCoinSearch and os.clock()<nextCoinSearch then return nil end
-        nextCoinSearch=os.clock()+0.5
+        nextCoinSearch=os.clock()+1.0
         cachedCoins=findNamed(workspace,{"CoinContainer","CoinContainer_Server"})
             or namedInsensitive(workspace,{"CoinContainer","CoinContainer_Server","CoinContainerClient","CoinContainer_Client"})
         return cachedCoins
@@ -1555,7 +1555,7 @@ do
                     end
                 end
             end)
-            task.wait(0.1)
+            task.wait(0.2)
         end
     end)
     local closeDashboard=(function()
@@ -1591,7 +1591,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V6.4"
+        subtitle.Text="CONTROL CENTER  /  V6.5"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1607,7 +1607,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V6.4",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V6.5",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1729,7 +1729,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.4" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.5" end
         filterControls()
     end
     for index=2,#navTitles do
@@ -1883,30 +1883,19 @@ local function syncHitbox(record,root,color)
     end
 end
 local function syncCharacterOutline(record,character,color)
-    if record.edgeRoot or record.edges then clearHitbox(record) end
-    -- Parent Highlight to the local overlays folder (not the character) so the
-    -- game cannot destroy it when applying Ghost / invisibility. Adornee still
-    -- points at the character model so the outline tracks it.
-    if record.characterOutline then
-        if not record.characterOutline.Parent or record.characterOutline.Adornee~=character then
-            clearCharacterOutline(record)
-        end
+    -- Highlight fails on fully-transparent Ghost models. Use the same 12-edge
+    -- BoxHandleAdornment system that already works during invisibility.
+    -- When expansion is off we just draw edges around the real root size.
+    clearCharacterOutline(record)
+    local root=character and character:FindFirstChild("HumanoidRootPart")
+    if not root or not root:IsA("BasePart") then
+        root=findDisplayAnchor(character)
     end
-    if not record.characterOutline then
-        record.characterOutline=add("Highlight",{
-            Name="SebbiesCharacterOutline",
-            Adornee=character,
-            Enabled=true,
-            DepthMode=Enum.HighlightDepthMode.AlwaysOnTop,
-            FillTransparency=1,
-            OutlineTransparency=0,
-            OutlineColor=color
-        },overlays)
-    else
-        record.characterOutline.OutlineColor=color
-        record.characterOutline.Enabled=true
-        record.characterOutline.Adornee=character
+    if not root then
+        clearHitbox(record)
+        return
     end
+    syncHitbox(record,root,color)
 end
 local function syncName(record,player,anchor,color)
     if not anchor or not anchor:IsA("BasePart") then
@@ -1964,10 +1953,11 @@ local function syncDisplay()
                 if root and not root:IsA("BasePart") then root=nil end
                 local anchor=findDisplayAnchor(character)
                 if showHitboxOutline and canShowOutline(player) then
+                    -- Both expanded and normal outline use the same edge system
+                    -- (Highlight is unreliable on fully transparent Ghost models).
                     if expansionEnabled and root and canExpandRoot(root) then
                         syncHitbox(record,root,color)
                     else
-                        clearHitbox(record)
                         syncCharacterOutline(record,character,color)
                     end
                 else
@@ -1979,11 +1969,14 @@ local function syncDisplay()
         end
     end
     for player,record in pairs(records) do if not seen[player] then dispose(record);records[player]=nil end end
+    -- Only clean up orphaned edges that no longer belong to a living opponent.
     for _,edge in ipairs(overlays:GetChildren()) do
         if edge:IsA("BoxHandleAdornment") and edge.Name=="SebbiesHitboxEdge" then
             local root=edge.Adornee
             local owner=root and players:GetPlayerFromCharacter(root.Parent)
-            if not root or not owner or not canShowOutline(owner) or not canExpandRoot(root) then edge:Destroy() end
+            if not root or not owner or not canShowOutline(owner) or not isLivingCharacter(root.Parent) then
+                edge:Destroy()
+            end
         end
     end
 end
@@ -2005,7 +1998,7 @@ _G.SebbiesPlayerDisplayCleanup=cleanup
 panel.AncestryChanged:Connect(function() if not panel:IsDescendantOf(game) then cleanup() end end)
 updateToggles()
 task.spawn(function()
-    while active and panel:IsDescendantOf(game) do pcall(syncDisplay);task.wait(0.1) end
+    while active and panel:IsDescendantOf(game) do pcall(syncDisplay);task.wait(0.2) end
     cleanup()
 end)
 
