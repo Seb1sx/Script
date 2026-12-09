@@ -1,5 +1,5 @@
--- Sebbies Full - Real CanQuery hitboxes + through-wall white outline + under-map autofarm
--- Ctrl toggles UI. Murderer=red, Sheriff=blue. Only those lose character outline.
+-- Sebbies Full - Real root expansion + through-wall outline + under-map autofarm + auto gun
+-- Ctrl toggles UI. Murderer=red, Sheriff=blue.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -20,9 +20,9 @@ local showNames = false
 local expansionEnabled = false
 local farmEnabled = false
 local flyEnabled = false
+local autoGun = false
 local headSize = 10
-local hitboxTrans = 0.4
-local farmSpeed = 30
+local farmSpeed = 32
 
 local RED = Color3.fromRGB(255, 50, 50)
 local BLUE = Color3.fromRGB(50, 130, 255)
@@ -36,8 +36,8 @@ gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = me:WaitForChild("PlayerGui")
 
 local panel = Instance.new("Frame")
-panel.Size = UDim2.new(0, 400, 0, 400)
-panel.Position = UDim2.new(0.5, -200, 0.5, -200)
+panel.Size = UDim2.new(0, 400, 0, 440)
+panel.Position = UDim2.new(0.5, -200, 0.5, -220)
 panel.BackgroundColor3 = Color3.fromRGB(18, 17, 25)
 panel.BorderSizePixel = 0
 panel.Active = true
@@ -148,12 +148,20 @@ overlays.Name = "SebbiesOverlays"
 overlays.Parent = workspace
 
 local records = {}
+local originalSizes = {}
+
+local function restoreRoot(root)
+    if originalSizes[root] then
+        pcall(function() root.Size = originalSizes[root] end)
+        originalSizes[root] = nil
+    end
+end
 
 local function destroyRecord(rec)
     if rec.highlight then rec.highlight:Destroy() end
     if rec.nameGui then rec.nameGui:Destroy() end
-    if rec.hitbox then rec.hitbox:Destroy() end
     if rec.hitboxHL then rec.hitboxHL:Destroy() end
+    if rec.root then restoreRoot(rec.root) end
     if rec.conn then rec.conn:Disconnect() end
 end
 
@@ -170,7 +178,7 @@ local function syncOne(player)
     local rec = records[player]
     if not rec or rec.char ~= char then
         if rec then destroyRecord(rec) end
-        rec = {char = char}
+        rec = {char = char, root = root}
         records[player] = rec
     end
 
@@ -179,7 +187,7 @@ local function syncOne(player)
     local role = getRole(player)
     local isTarget = role == "murderer" or role == "sheriff"
 
-    -- Character outline stays for everyone except murderer/sheriff when hitboxes on
+    -- Character outline for everyone except targets when hitboxes on
     local shouldCharOutline = showOutlines and not (expansionEnabled and isTarget)
     if shouldCharOutline then
         if not rec.highlight or not rec.highlight.Parent then
@@ -199,49 +207,58 @@ local function syncOne(player)
         if rec.highlight then rec.highlight:Destroy(); rec.highlight = nil end
     end
 
-    -- Real hitbox for murderer/sheriff
+    -- Real hitbox: expand the actual HumanoidRootPart so game hits register
     if expansionEnabled and isTarget then
-        if not rec.hitbox or not rec.hitbox.Parent then
-            rec.hitbox = Instance.new("Part")
-            rec.hitbox.Name = "SebbiesRealHitbox"
-            rec.hitbox.Anchored = true
-            rec.hitbox.CanCollide = false
-            rec.hitbox.CanQuery = true
-            rec.hitbox.CanTouch = true
-            rec.hitbox.Massless = true
-            rec.hitbox.CastShadow = false
-            rec.hitbox.Material = Enum.Material.Neon
-            rec.hitbox.Transparency = hitboxTrans
-            rec.hitbox.Size = Vector3.new(headSize, headSize, headSize)
-            rec.hitbox.Parent = overlays
+        if not originalSizes[root] then
+            originalSizes[root] = root.Size
+        end
+        local newSize = Vector3.new(headSize, headSize, headSize)
+        if root.Size ~= newSize then
+            pcall(function() root.Size = newSize end)
+        end
 
-            -- White through-wall outline on the hitbox
+        -- Visual box that follows the expanded root + white through-wall outline
+        if not rec.visual or not rec.visual.Parent then
+            rec.visual = Instance.new("Part")
+            rec.visual.Name = "SebbiesVisualBox"
+            rec.visual.Anchored = true
+            rec.visual.CanCollide = false
+            rec.visual.CanQuery = false
+            rec.visual.CanTouch = false
+            rec.visual.Massless = true
+            rec.visual.CastShadow = false
+            rec.visual.Material = Enum.Material.Neon
+            rec.visual.Transparency = 0.7
+            rec.visual.Color = color
+            rec.visual.Size = newSize
+            rec.visual.Parent = overlays
+
             rec.hitboxHL = Instance.new("Highlight")
             rec.hitboxHL.Name = "SebbiesHitboxOutline"
-            rec.hitboxHL.Adornee = rec.hitbox
+            rec.hitboxHL.Adornee = rec.visual
             rec.hitboxHL.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-            rec.hitboxHL.FillTransparency = 0.85
+            rec.hitboxHL.FillTransparency = 0.9
             rec.hitboxHL.OutlineTransparency = 0
             rec.hitboxHL.OutlineColor = WHITE
             rec.hitboxHL.FillColor = WHITE
             rec.hitboxHL.Parent = overlays
 
             rec.conn = RunService.Heartbeat:Connect(function()
-                if rec.hitbox and rec.hitbox.Parent and root and root.Parent then
-                    rec.hitbox.CFrame = root.CFrame
+                if rec.visual and rec.visual.Parent and root and root.Parent then
+                    rec.visual.CFrame = root.CFrame
+                    rec.visual.Size = root.Size
                 end
             end)
         end
-        rec.hitbox.Size = Vector3.new(headSize, headSize, headSize)
-        rec.hitbox.Transparency = hitboxTrans
-        rec.hitbox.Color = color
+        rec.visual.Size = root.Size
+        rec.visual.Color = color
         if rec.hitboxHL then
-            rec.hitboxHL.Adornee = rec.hitbox
-            rec.hitboxHL.OutlineColor = WHITE
+            rec.hitboxHL.Adornee = rec.visual
             rec.hitboxHL.Enabled = true
         end
     else
-        if rec.hitbox then rec.hitbox:Destroy(); rec.hitbox = nil end
+        restoreRoot(root)
+        if rec.visual then rec.visual:Destroy(); rec.visual = nil end
         if rec.hitboxHL then rec.hitboxHL:Destroy(); rec.hitboxHL = nil end
         if rec.conn then rec.conn:Disconnect(); rec.conn = nil end
     end
@@ -276,7 +293,7 @@ end
 
 local lastSync = 0
 RunService.Heartbeat:Connect(function()
-    if os.clock() - lastSync < 0.15 then return end
+    if os.clock() - lastSync < 0.12 then return end
     lastSync = os.clock()
     for _, p in ipairs(Players:GetPlayers()) do
         pcall(syncOne, p)
@@ -344,7 +361,7 @@ end
 local function findCoin(root)
     local best, bestDist
     for _, obj in ipairs(workspace:GetDescendants()) do
-        if obj:IsA("BasePart") and obj.Transparency < 0.9 then
+        if obj:IsA("BasePart") and obj.Transparency < 0.95 then
             local n = obj.Name:lower()
             if n:find("coin") or n:find("token") or n:find("cash") or n:find("money") then
                 local d = (obj.Position - root.Position).Magnitude
@@ -376,22 +393,17 @@ local function startFarm()
         end
 
         local coin = farmTarget
-        local baseY = 5
-        local charRoot = me.Character and me.Character:FindFirstChild("HumanoidRootPart")
-        if charRoot then baseY = charRoot.Position.Y end
-
-        -- Force deep under map
-        local hideY = math.min(coin.Position.Y, baseY) - 35
+        local hideY = math.min(coin.Position.Y, root.Position.Y) - 40
         local distXZ = Vector2.new(root.Position.X - coin.Position.X, root.Position.Z - coin.Position.Z).Magnitude
         local targetY = hideY
-        if distXZ < 2.5 then
-            targetY = coin.Position.Y - 0.5
+        if distXZ < 2 then
+            targetY = coin.Position.Y - 0.4
         end
 
-        local step = farmSpeed * 0.025
+        local step = farmSpeed * 0.03
         local nx = root.Position.X + math.clamp(coin.Position.X - root.Position.X, -step, step)
         local nz = root.Position.Z + math.clamp(coin.Position.Z - root.Position.Z, -step, step)
-        local ny = root.Position.Y + math.clamp(targetY - root.Position.Y, -12, 12) * 0.2
+        local ny = root.Position.Y + math.clamp(targetY - root.Position.Y, -15, 15) * 0.25
 
         root.CFrame = CFrame.new(nx, ny, nz) * CFrame.Angles(math.rad(90), 0, 0)
         root.AssemblyLinearVelocity = Vector3.zero
@@ -406,8 +418,40 @@ local function startFarm()
             if part:IsA("BasePart") then part.CanCollide = false end
         end
 
-        if distXZ < 2 and math.abs(root.Position.Y - (coin.Position.Y - 0.5)) < 3 then
+        if distXZ < 1.8 and math.abs(root.Position.Y - (coin.Position.Y - 0.4)) < 2.5 then
             farmTarget = nil
+        end
+    end)
+end
+
+-- Auto grab gun
+local gunConn = nil
+local function stopAutoGun()
+    autoGun = false
+    if gunConn then gunConn:Disconnect(); gunConn = nil end
+end
+
+local function startAutoGun()
+    if gunConn then return end
+    gunConn = RunService.Heartbeat:Connect(function()
+        if not autoGun then return end
+        local char = me.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not root then return end
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("Tool") or (obj:IsA("Model") and obj.Name:lower():find("gun")) then
+                local handle = obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")
+                if handle and (handle.Position - root.Position).Magnitude < 12 then
+                    pcall(function()
+                        if obj:IsA("Tool") then
+                            obj.Parent = me.Backpack
+                        elseif handle then
+                            firetouchinterest(root, handle, 0)
+                            firetouchinterest(root, handle, 1)
+                        end
+                    end)
+                end
+            end
         end
     end)
 end
@@ -482,31 +526,25 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 
 -- Buttons
-makeRow(50, "Player Outlines", function(on)
-    showOutlines = on
-end)
-
-makeRow(98, "Player Names", function(on)
-    showNames = on
-end)
-
-makeRow(146, "Real Hitboxes", function(on)
-    expansionEnabled = on
-end)
-
+makeRow(50, "Player Outlines", function(on) showOutlines = on end)
+makeRow(98, "Player Names", function(on) showNames = on end)
+makeRow(146, "Real Hitboxes", function(on) expansionEnabled = on end)
 makeRow(194, "Autofarm (under map)", function(on)
     farmEnabled = on
     if on then startFarm() else stopFarm() end
 end)
-
-makeRow(242, "Fly (WASD + Space/Q)", function(on)
+makeRow(242, "Auto Grab Gun", function(on)
+    autoGun = on
+    if on then startAutoGun() else stopAutoGun() end
+end)
+makeRow(290, "Fly (WASD + Space/Q)", function(on)
     flyEnabled = on
     if on then startFly() else stopFly() end
 end)
 
 local sizeLbl = Instance.new("TextLabel")
 sizeLbl.Size = UDim2.new(1, -28, 0, 20)
-sizeLbl.Position = UDim2.new(0, 14, 0, 300)
+sizeLbl.Position = UDim2.new(0, 14, 0, 340)
 sizeLbl.BackgroundTransparency = 1
 sizeLbl.Text = "Hitbox Size: " .. headSize
 sizeLbl.TextColor3 = Color3.fromRGB(190, 190, 210)
@@ -518,7 +556,7 @@ sizeLbl.Parent = panel
 local function sizeBtn(x, text, delta)
     local b = Instance.new("TextButton")
     b.Size = UDim2.new(0, 32, 0, 26)
-    b.Position = UDim2.new(0, x, 0, 326)
+    b.Position = UDim2.new(0, x, 0, 366)
     b.BackgroundColor3 = Color3.fromRGB(48, 46, 64)
     b.Text = text
     b.TextColor3 = Color3.fromRGB(230, 230, 240)
@@ -537,9 +575,10 @@ sizeBtn(52, "+", 1)
 close.MouseButton1Click:Connect(function()
     stopFarm()
     stopFly()
+    stopAutoGun()
     for _, rec in pairs(records) do destroyRecord(rec) end
     gui:Destroy()
     overlays:Destroy()
 end)
 
-print("[Sebbies] Loaded. Ctrl toggles UI. Hitboxes are CanQuery parts with white AlwaysOnTop outline.")
+print("[Sebbies] Loaded. Real root expansion + through-wall outline + auto gun.")
