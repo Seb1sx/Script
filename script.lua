@@ -363,12 +363,28 @@ local function stopFarm()
     restoreCharacter()
 end
 
+local cachedContainer = nil
+local nextContainerSearch = 0
+local function coinContainer()
+    if cachedContainer and cachedContainer:IsDescendantOf(workspace) then return cachedContainer end
+    if os.clock() < nextContainerSearch then return nil end
+    nextContainerSearch = os.clock() + 1
+    for _, name in ipairs({"CoinContainer", "CoinContainer_Server", "CoinContainerClient", "CoinContainer_Client"}) do
+        local c = workspace:FindFirstChild(name, true)
+        if c then cachedContainer = c; return c end
+    end
+    return nil
+end
+
 local function findCoin(root)
+    local container = coinContainer()
+    local scope = container or workspace
     local best, bestDist
-    for _, obj in ipairs(workspace:GetDescendants()) do
-        if obj:IsA("BasePart") and obj.Transparency < 0.95 then
+    for _, obj in ipairs(scope:GetDescendants()) do
+        if obj:IsA("BasePart") and obj.Transparency < 0.99 then
             local n = obj.Name:lower()
-            if n:find("coin") or n:find("token") or n:find("cash") or n:find("money") or n:find("xp") then
+            local pn = obj.Parent and obj.Parent.Name:lower() or ""
+            if n:find("coin") or n == "token" or n:find("cash") or n:find("money") or pn:find("coin") then
                 local d = (obj.Position - root.Position).Magnitude
                 if not bestDist or d < bestDist then
                     best, bestDist = obj, d
@@ -479,9 +495,9 @@ local function killAll()
         return
     end
     local char = me.Character
-    if not char then return end
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not char or not root then return end
     local knife = nil
-    -- Unequip then requip so the knife is fresh
     for _, t in ipairs(char:GetChildren()) do
         if t:IsA("Tool") and t.Name:lower():find("knife") then
             t.Parent = me.Backpack
@@ -498,23 +514,27 @@ local function killAll()
     end
     if not knife then return end
     knife.Parent = char
-    task.wait(0.1)
+    task.wait(0.15)
     local handle = knife:FindFirstChild("Handle")
     if not handle then return end
 
-    -- Hit each living player once while standing still
+    local oldCFrame = root.CFrame
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= me and p.Character then
             local pr = p.Character:FindFirstChild("HumanoidRootPart")
             local ph = p.Character:FindFirstChildOfClass("Humanoid")
             if pr and ph and ph.Health > 0 then
                 pcall(function()
+                    root.CFrame = pr.CFrame
                     firetouchinterest(handle, pr, 0)
+                    task.wait(0.03)
                     firetouchinterest(handle, pr, 1)
+                    task.wait(0.03)
                 end)
             end
         end
     end
+    pcall(function() root.CFrame = oldCFrame end)
 end
 
 -- Fly
