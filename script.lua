@@ -165,7 +165,7 @@ local function visibleLabel(label,gui)
 end
 local function refreshRoundStatus()
     local now=os.clock()
-    if now-roundStatusTime<0.3 then return end
+    if now-roundStatusTime<1.0 then return end
     roundStatusTime=now
     local players=game:GetService("Players")
     local me=players.LocalPlayer
@@ -175,8 +175,9 @@ local function refreshRoundStatus()
         for _,label in ipairs(gui:GetDescendants()) do
             if (label:IsA("TextLabel") or label:IsA("TextButton")) and visibleLabel(label,gui) then
                 local msg=label.Text:lower():gsub("<[^>]*>","")
-                if msg:find("waiting for your turn",1,true) or msg:find("intermission",1,true)
-                    or msg:find("loading map",1,true) or msg:find("round over",1,true) then
+                if msg:find("waiting for your turn",1,true) or msg:find("waiting",1,true)
+                    or msg:find("intermission",1,true) or msg:find("loading map",1,true)
+                    or msg:find("round over",1,true) or msg:find("vote for",1,true) then
                     lobby=true;break
                 end
             end
@@ -259,7 +260,7 @@ local function markerRelation(obj)
 end
 local function refreshVisualTeams()
     local now=os.clock()
-    if now-visualCacheTime < 0.5 then return end
+    if now-visualCacheTime < 1.5 then return end
     visualCacheTime=now
     visualCache={}
     local players=game:GetService("Players")
@@ -341,8 +342,7 @@ local function isLivingCharacter(character)
     local head=character:FindFirstChild("Head")
     local root=character:FindFirstChild("HumanoidRootPart")
     if not head or not head:IsA("BasePart") or not root or not root:IsA("BasePart") then return false end
-    -- Keep outlines/names/hitbox when Ghost (or similar) makes the character invisible.
-    -- Do not treat high Transparency / LocalTransparencyModifier as "dead".
+    -- Keep outline/name/hitbox when Ghost makes the character invisible
     if humanoid.RootPart and humanoid.RootPart~=root then return false end
     local players=game:GetService("Players")
     local owner=players:GetPlayerFromCharacter(character)
@@ -373,38 +373,79 @@ local function restoreHitbox(root)
     if not saved then return end
     originalHitboxProperties[root]=nil
     if saved.deathConnection then saved.deathConnection:Disconnect() end
-    for _,key in ipairs(managedProperties) do
-        if saved[key]~=nil then pcall(function() root[key]=saved[key] end) end
-    end
+    -- Only destroy our local anchored part. Never touch the remote character.
+    pcall(function()
+        if saved.hitboxPart then saved.hitboxPart:Destroy() end
+    end)
     clearExpansionMarker(root)
 end
 local function canExpandRoot(root)
     if not expansionEnabled or not root or not isLivingCharacter(root.Parent) then return false end
     local players=game:GetService("Players")
     local owner=players:GetPlayerFromCharacter(root.Parent)
-    return owner~=nil and owner~=players.LocalPlayer and owner.Character==root.Parent
-        and owner.Character:FindFirstChild("HumanoidRootPart")==root
-        and not inLobby() and canShowOutline and canShowOutline(owner)
+    if not owner or owner==players.LocalPlayer or owner.Character~=root.Parent then return false end
+    if inLobby() then return false end
+    local role=resolveRole(owner)
+    return role=="murderer" or role=="sheriff"
 end
+-- Local-only hitbox parts (anchored). Never weld/parent physics to other players
+-- or resize their HumanoidRootPart — that freezes them / teleports them on screen.
 local function applyEnemyHitboxProperty(root,property,value)
     if not canExpandRoot(root) then restoreHitbox(root);return end
     local saved=originalHitboxProperties[root]
     if not saved then
-        saved={}
-        for _,key in ipairs(managedProperties) do
-            local ok,original=pcall(function() return root[key] end)
-            if ok then saved[key]=original end
-        end
+        saved={mode="anchored"}
         originalHitboxProperties[root]=saved
         markExpansion(root,saved)
         local character=root.Parent
-        local humanoid=character:FindFirstChildOfClass("Humanoid")
-        saved.deathConnection=humanoid.Died:Connect(function()
-            deadCharacters[character]=true
-            restoreHitbox(root)
-        end)
+        local humanoid=character and character:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+            saved.deathConnection=humanoid.Died:Connect(function()
+                deadCharacters[character]=true
+                restoreHitbox(root)
+            end)
+        end
     end
-    root[property]=value
+    local hb=saved.hitboxPart
+    if not hb or not hb.Parent then
+        hb=Instance.new("Part")
+        hb.Name="SebbiesHitboxPart"
+        hb.Anchored=true
+        hb.CanCollide=false
+        hb.CanQuery=true
+        hb.CanTouch=true
+        hb.Massless=true
+        hb.Transparency=1
+        hb.CastShadow=false
+        hb.Material=Enum.Material.SmoothPlastic
+        hb.Size=Vector3.new(10,10,10)
+        hb.CFrame=root.CFrame
+        local folder=workspace:FindFirstChild("SebbiesHitboxParts")
+        if not folder then
+            folder=Instance.new("Folder")
+            folder.Name="SebbiesHitboxParts"
+            folder.Parent=workspace
+        end
+        hb.Parent=folder
+        saved.hitboxPart=hb
+    end
+    if property=="Size" and typeof(value)=="Vector3" then
+        hb.Size=value
+    end
+    local trans=math.clamp(tonumber(_G.SebbiesHitboxTransparency) or 0.4,0,0.95)
+    pcall(function()
+        hb.Anchored=true
+        hb.CanCollide=false
+        hb.CanQuery=true
+        hb.CanTouch=true
+        hb.Massless=true
+        hb.Transparency=trans
+        hb.Color=Color3.fromRGB(80,170,255)
+        hb.Material=Enum.Material.Neon
+        if root and root.Parent then
+            hb.CFrame=root.CFrame
+        end
+    end)
 end
 local function restoreClonedExpansion(root)
     -- A game may clone the expanded physical root into a local ragdoll.
@@ -487,6 +528,8 @@ panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new 
 if originalButton then originalButton.Visible=false;originalButton.Active=false;originalButton.AutoButtonColor=false end
 if foot then foot . TextScaled = false foot . TextSize = 12 foot . Font = Enum . Font . Gotham foot . TextColor3 = muted foot . Position = UDim2 . new ( 0 , 12 , 0 , 290 ) foot . Size = UDim2 . new ( 1 , - 24 , 0 , 26 ) end local function control ( text , x , y , width ) return add ( "\084\101\120\116\066\117\116\116\111\110" , { Text = text , BackgroundColor3 = Color3 . fromRGB ( 38 , 54 , 76 ) , BorderSizePixel = 0 , TextColor3 = ink , Font = Enum . Font . GothamBold , TextSize = 18 , Position = UDim2 . new ( 0 , x , 0 , y ) , Size = UDim2 . new ( 0 , width , 0 , 34 ) } , panel ) end local function field ( text , x , y , width ) return add ( "\084\101\120\116\066\111\120" , { Text = text , BackgroundColor3 = Color3 . fromRGB ( 27 , 39 , 57 ) , BorderSizePixel = 0 , TextColor3 = ink , Font = Enum . Font . GothamBold , TextSize = 16 , ClearTextOnFocus = false , Position = UDim2 . new ( 0 , x , 0 , y ) , Size = UDim2 . new ( 0 , width , 0 , 34 ) } , panel ) end local minus = control ( "\045" , 15 , 138 , 80 ) local plus = control ( "\043" , 275 , 138 , 80 ) local sizeField = field ( tostring ( savedSize ) , 104 , 138 , 162 ) minus.Name="SebbiesSizeMinus"; plus.Name="SebbiesSizePlus"; sizeField.Name="SebbiesSizeValue"; local function setSize ( value ) local n = tonumber ( value ) if not n or n ~= n or n == math . huge or n == - math . huge then n = tonumber ( _G . HeadSize ) or 10 end n = math . max ( 5 , math . min ( 25 , math . floor ( n + 0.5 ) ) ) _G . HeadSize = n sizeField . Text = tostring ( n ) sizeDisplay.Text = "Hitbox Size: "..tostring(n) if originalButton then originalButton . Text = "\072\105\116\098\111\120\032\083\105\122\101\058\032" .. tostring ( n ) end savePreferences() end minus . MouseButton1Click : Connect ( function ( ) setSize ( ( tonumber ( _G . HeadSize ) or 10 ) - 1 ) end ) plus . MouseButton1Click : Connect ( function ( ) setSize ( ( tonumber ( _G . HeadSize ) or 10 ) + 1 ) end ) sizeField . FocusLost : Connect ( function ( ) setSize ( sizeField . Text ) end ) _G . SebbiesHitboxTransparency = savedTransparency / 100 add ( "\084\101\120\116\076\097\098\101\108" , { Text = "\072\073\084\066\079\088\032\084\082\065\078\083\080\065\082\069\078\067\089\032\032\040\037\041" , BackgroundTransparency = 1 , TextColor3 = muted , TextSize = 11 , Font = Enum . Font . GothamBold , TextXAlignment = Enum . TextXAlignment . Left , Position = UDim2 . new ( 0 , 15 , 0 , 184 ) , Size = UDim2 . new ( 1 , - 30 , 0 , 20 ) } , panel ) local tMinus = control ( "\045" , 15 , 211 , 80 ) local tPlus = control ( "\043" , 275 , 211 , 80 ) local transparencyField = field ( tostring(savedTransparency) , 104 , 211 , 162 ) tMinus.Name="SebbiesTransparencyMinus"; tPlus.Name="SebbiesTransparencyPlus"; transparencyField.Name="SebbiesTransparencyValue"; local function setTransparency ( value ) local n = tonumber ( value ) if not n or n ~= n or n == math . huge or n == - math . huge then n = ( _G . SebbiesHitboxTransparency or 0.7 ) * 100 end n = math . max ( 0 , math . min ( 100 , math . floor ( n + 0.5 ) ) ) _G . SebbiesHitboxTransparency = n / 100 transparencyField . Text = tostring ( n ) savePreferences() end tMinus . MouseButton1Click : Connect ( function ( ) setTransparency ( ( _G . SebbiesHitboxTransparency or 0.7 ) * 100 - 5 ) end ) tPlus . MouseButton1Click : Connect ( function ( ) setTransparency ( ( _G . SebbiesHitboxTransparency or 0.7 ) * 100 + 5 ) end ) transparencyField . FocusLost : Connect ( function ( ) setTransparency ( transparencyField . Text ) end ) setSize(savedSize) setTransparency(savedTransparency) if originalButton then originalButton:GetPropertyChangedSignal("Visible"):Connect(function() if originalButton.Visible then originalButton.Visible=false end end) pcall(function() originalButton : GetPropertyChangedSignal ( "\084\101\120\116" ) : Connect ( function ( ) if not sizeField : IsFocused ( ) then sizeField . Text = tostring ( _G . HeadSize or 10 ) end savePreferences() end ) end) end local readout=add("TextLabel",{Name="SebbiesPhysicalReadout",Text="Local physics: waiting for target",TextColor3=muted,TextSize=12,Font=Enum.Font.Gotham,BackgroundTransparency=1,Position=UDim2.new(0,12,0,253),Size=UDim2.new(1,-24,0,28)},panel); local lastRead=0; _G.SebbiesHitboxReadout=function(root) if not panel.Parent then return end local now=os.clock() if now-lastRead<0.25 then return end lastRead=now local ok,extents=pcall(function()return root.ExtentsSize end) local size=root.Size local physical=(ok and extents) and string.format("%.1f",extents.X) or "N/A" readout.Text=string.format("Local size: %.1f  /  Physics: %s  /  Query: %s",size.X,physical,tostring(root.CanQuery)) end; local close = add ( "\084\101\120\116\066\117\116\116\111\110" , { Name = "\083\101\098\098\105\101\115\067\108\111\115\101" , Text = "\088" , BackgroundColor3 = Color3 . fromRGB ( 39 , 53 , 74 ) , BorderSizePixel = 0 , Font = Enum . Font . GothamBold , TextSize = 15 , TextColor3 = ink , Position = UDim2 . new ( 1 , - 44 , 0 , 14 ) , Size = UDim2 . new ( 0 , 30 , 0 , 30 ) } , panel ) local function toggle(open) panel.Visible = open end
 close.MouseButton1Click:Connect(function() toggle(false) end)
+-- Hide until the new dashboard is fully built so the old 2-button UI never flashes
+panel.Visible = false
 local keybind = game : GetService ( "\085\115\101\114\073\110\112\117\116\083\101\114\118\105\099\101" ) . InputBegan : Connect ( function ( key ) if key . KeyCode == Enum . KeyCode . LeftControl or key . KeyCode == Enum . KeyCode . RightControl then if panel . Parent then toggle ( not panel . Visible ) end end end ) panel . AncestryChanged : Connect ( function ( _ , parent ) if not parent then keybind : Disconnect ( ) end end ) add ( "\084\101\120\116\076\097\098\101\108" , { Name = "\083\101\098\098\105\101\115\083\117\098\116\105\116\108\101" , Text = "\072\073\084\066\079\088\032\067\079\078\084\082\079\076" , BackgroundTransparency = 1 , TextColor3 = muted , TextSize = 10 , Font = Enum . Font . GothamBold , TextXAlignment = Enum . TextXAlignment . Left , Position = UDim2 . new ( 0 , 69 , 0 , 42 ) , Size = UDim2 . new ( 1 , - 125 , 0 , 16 ) } , panel ) add ( "\070\114\097\109\101" , { Name = "\083\101\098\098\105\101\115\068\105\118\105\100\101\114" , BackgroundColor3 = Color3 . fromRGB ( 47 , 65 , 91 ) , BorderSizePixel = 0 , Position = UDim2 . new ( 0 , 15 , 0 , 72 ) , Size = UDim2 . new ( 1 , - 30 , 0 , 1 ) } , panel ) add ( "\084\101\120\116\076\097\098\101\108" , { Name = "\083\101\098\098\105\101\115\072\111\116\107\101\121" , Text = "\067\084\082\076\032\032\124\032\032\084\079\071\071\076\069\032\077\069\078\085" , BackgroundTransparency = 1 , TextColor3 = muted , TextSize = 10 , Font = Enum . Font . GothamBold , Position = UDim2 . new ( 0 , 12 , 1 , - 31 ) , Size = UDim2 . new ( 1 , - 24 , 0 , 20 ) } , panel ) pcall ( function ( ) for _ , v in ipairs ( { panel , sizeDisplay , close , minus , plus , sizeField , tMinus , tPlus , transparencyField } ) do add ( "\085\073\067\111\114\110\101\114" , { CornerRadius = UDim . new ( 0 , 10 ) } , v ) end add ( "\085\073\083\116\114\111\107\101" , { Color = accent , Transparency = 0.35 , Thickness = 1.5 } , panel ) end ) 
 -- Players page: independent hitbox outline and names.
 local players = game:GetService("Players")
@@ -495,18 +538,31 @@ local records = {}
 local active = true
 local green = Color3.fromRGB(64,220,142)
 local red = Color3.fromRGB(255,96,105)
-local neutral = Color3.fromRGB(112,185,255)
+local neutral = Color3.fromRGB(255,255,255)
+local sheriffBlue = Color3.fromRGB(80,170,255)
+local white = Color3.fromRGB(255,255,255)
 local base = Color3.fromRGB(45,43,56)
 local function round(obj,radius)
     add("UICorner",{CornerRadius=UDim.new(0,radius or 8)},obj)
 end
 local oldCleanup = _G.SebbiesPlayerDisplayCleanup
 if type(oldCleanup)=="function" then pcall(oldCleanup) end
+-- Destroy any leftover Sebbies UIs so only one clean dashboard exists
+local playerGui = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
+if playerGui then
+    for _,gui in ipairs(playerGui:GetChildren()) do
+        if gui:IsA("ScreenGui") and (gui.Name:find("Sebbies") or gui.Name:find("Control") or gui.Name:find("Hitbox")) then
+            gui:Destroy()
+        end
+    end
+end
 for _,child in ipairs(workspace:GetChildren()) do
-    if child:IsA("Folder") and child.Name=="SebbiesVisualOverlays" then child:Destroy() end
+    if child:IsA("Folder") and (child.Name=="SebbiesVisualOverlays" or child.Name=="SebbiesHitboxParts") then child:Destroy() end
 end
 local overlays = add("Folder",{Name="SebbiesVisualOverlays"},workspace)
 panel.Size=UDim2.new(0,370,0,400)
+panel.Draggable=false
+panel.Active=true
 panel.Position=UDim2.new(0.5,-185,0.5,-200)
 local hitboxItems={}
 for _,item in ipairs(panel:GetChildren()) do
@@ -532,7 +588,7 @@ local function option(y,title,detail)
     add("TextLabel",{Text=detail,BackgroundTransparency=1,TextColor3=muted,
         Font=Enum.Font.Gotham,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,
         Position=UDim2.new(0,12,0,32),Size=UDim2.new(1,-105,0,18)},row)
-    local toggle=add("TextButton",{BackgroundColor3=base,BorderSizePixel=0,TextColor3=ink,
+    local toggle=add("TextButton",{Text="OFF",BackgroundColor3=base,BorderSizePixel=0,TextColor3=ink,
         Font=Enum.Font.GothamBold,TextSize=13,Position=UDim2.new(1,-82,0,14),
         Size=UDim2.new(0,70,0,34)},row)
     round(toggle)
@@ -540,7 +596,7 @@ local function option(y,title,detail)
 end
 local hitboxToggle=option(0,"Player outline","Character outline when hitbox is off")
 local namesToggle=option(70,"Player names","Display names above characters")
-add("TextLabel",{Text="GREEN / RED  |  SHERIFF: BLUE",BackgroundTransparency=1,TextColor3=muted,
+add("TextLabel",{Text="WHITE = everyone  |  GREEN = teammate  |  BLUE = sheriff  |  RED = murderer",BackgroundTransparency=1,TextColor3=muted,
     Font=Enum.Font.GothamBold,TextSize=10,Position=UDim2.new(0,0,0,150),Size=UDim2.new(1,0,0,22)},page)
 local subtitle=panel:FindFirstChild("SebbiesSubtitle")
 local function switchPage(second)
@@ -560,7 +616,7 @@ do
     local Input=game:GetService("UserInputService")
     local HttpService=game:GetService("HttpService")
     local configName="SebbiesScript_mm2.json"
-    local defaults={farm=false,gun=false,gunOutline=false,returnLobby=false,speedOn=false,speed=16,jumpOn=false,jump=50,flySpeed=45,farmSpeed=45,farmMode="Nearest"}
+    local defaults={farm=false,gun=false,gunOutline=false,returnLobby=false,speedOn=false,speed=16,jumpOn=false,jump=50,flySpeed=45,farmSpeed=22,farmMode="Nearest"}
     local config={}
     for k,v in pairs(defaults) do config[k]=v end
     local ok,data=pcall(function()
@@ -676,15 +732,45 @@ do
         refresh();return b,refresh
     end
     local function numberSetting(title,key,min,max)
-        local r=row()
-        add("TextLabel",{Text=title,Size=UDim2.new(0.58,-3,1,0),BackgroundTransparency=1,TextColor3=ink,
-            TextXAlignment=Enum.TextXAlignment.Left,Font=Enum.Font.Gotham,TextSize=12},r)
-        local field=add("TextBox",{Text=tostring(config[key]),ClearTextOnFocus=false,BackgroundColor3=base,
-            BorderSizePixel=0,Font=Enum.Font.GothamBold,TextColor3=ink,TextSize=13,Size=UDim2.new(0.42,-3,1,0)},r)
-        round(field)
-        field.FocusLost:Connect(function()
-            config[key]=math.clamp(tonumber(field.Text) or config[key],min,max)
-            field.Text=tostring(config[key]);saveMM2()
+        local card=add("Frame",{BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
+            Size=UDim2.new(1,0,0,52)},scroll);round(card,8)
+        local label=add("TextLabel",{Text=title.."  "..tostring(config[key]),BackgroundTransparency=1,TextColor3=ink,
+            Font=Enum.Font.GothamBold,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,
+            Position=UDim2.new(0,10,0,4),Size=UDim2.new(1,-20,0,18)},card)
+        local track=add("Frame",{BackgroundColor3=Color3.fromRGB(50,48,64),BorderSizePixel=0,
+            Position=UDim2.new(0,10,0,28),Size=UDim2.new(1,-20,0,14)},card);round(track,7)
+        local fill=add("Frame",{BackgroundColor3=accent,BorderSizePixel=0,
+            Size=UDim2.new(0,0,1,0)},track);round(fill,7)
+        local function refresh()
+            local v=config[key]
+            local pct=(v-min)/(max-min)
+            fill.Size=UDim2.new(math.clamp(pct,0,1),0,1,0)
+            label.Text=title.."  "..tostring(math.floor(v+0.5))
+        end
+        refresh()
+        local dragging=false
+        local function setFromX(absX)
+            local rel=math.clamp((absX-track.AbsolutePosition.X)/math.max(1,track.AbsoluteSize.X),0,1)
+            local v=min+rel*(max-min)
+            config[key]=math.floor(v+0.5)
+            refresh()
+            saveMM2()
+        end
+        track.InputBegan:Connect(function(input)
+            if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+                dragging=true
+                setFromX(input.Position.X)
+            end
+        end)
+        track.InputEnded:Connect(function(input)
+            if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+                dragging=false
+            end
+        end)
+        game:GetService("UserInputService").InputChanged:Connect(function(input)
+            if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch) then
+                setFromX(input.Position.X)
+            end
         end)
     end
     local categoryTraining=false
@@ -708,10 +794,13 @@ do
     selectCategory(false)
 
     local running=true
+    -- V5.0: only hitbox + outline + names. Kill farm/fly/speed/coin systems.
+    config.farm=false;config.gun=false;config.gunOutline=false;config.returnLobby=false
+    config.speedOn=false;config.jumpOn=false;fly=false
     local moveTarget,farmRoot,farmArrival
     local undergroundRoute, farmSafeReturn
     local farmHeading=Vector3.new(0,0,-1)
-    local farmLobby=true
+    local farmLobby=false
     local farmFull=false
     local updateFarm,disableFly,refreshFarmUI
     local spawnCache=_G.SebbiesSpawnCache
@@ -904,16 +993,8 @@ do
         m.velocity.Velocity=m.velocityValue
         if m.mode~="farm" and m.gyro then m.gyro.CFrame=movementPose(m.heading,m.mode) end
     end
-    local collisionConnection=RunService.Stepped:Connect(function()
-        local m=motion
-        if not m then return end
-        if not m.root.Parent or m.hum.Health<=0 then releaseMotion();return end
-        for part in pairs(m.collisions) do
-            if part.Parent then part.CanCollide=false else m.collisions[part]=nil end
-        end
-        m.hum.PlatformStand=true;m.hum.AutoRotate=false
-        if m.mode=="farm" then m.root.AssemblyAngularVelocity=Vector3.zero end
-    end)
+    -- V5.0: collision Stepped disabled
+    local collisionConnection=RunService.Stepped:Connect(function() end)
     local function stopMovement()
         -- Exit the explicitly authorized training tunnel at the last safe
         -- surface position, instead of releasing gravity below the terrain.
@@ -926,6 +1007,22 @@ do
         undergroundRoute=nil;farmSafeReturn=nil
         moveTarget=nil;farmArrival=nil;farmRoot=nil
         if motion and motion.mode=="farm" then releaseMotion() end
+        -- Restore CanCollide on local character so player doesn't fall through floor
+        local char = localCharacter()
+        if char then
+            for _,part in ipairs(char:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    pcall(function() part.CanCollide = true end)
+                end
+            end
+        end
+        local _,_,hum = localCharacter()
+        if hum then
+            pcall(function()
+                hum.PlatformStand = false
+                hum.Sit = false
+            end)
+        end
     end
     local function objectPart(object)
         if not object then return nil end
@@ -1019,7 +1116,7 @@ do
     local function coinContainer()
         if cachedCoins and cachedCoins:IsDescendantOf(workspace) then return cachedCoins end
         if nextCoinSearch and os.clock()<nextCoinSearch then return nil end
-        nextCoinSearch=os.clock()+0.5
+        nextCoinSearch=os.clock()+1.25
         cachedCoins=findNamed(workspace,{"CoinContainer","CoinContainer_Server"})
             or namedInsensitive(workspace,{"CoinContainer","CoinContainer_Server","CoinContainerClient","CoinContainer_Client"})
         return cachedCoins
@@ -1092,6 +1189,120 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
+    -- Autofarm / Round Farm controls (V7.4)
+    section("AUTO FARM")
+    -- Farm mode selector
+    local modeCard=add("Frame",{BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
+        Size=UDim2.new(1,0,0,52)},scroll);round(modeCard,8)
+    add("TextLabel",{Text="Farm Mode",TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=12,
+        TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
+        Position=UDim2.new(0,10,0,4),Size=UDim2.new(1,-20,0,16)},modeCard)
+    local modes={"Nearest","Random","XP + Nearest"}
+    local modeButtons={}
+    local function refreshModes()
+        for i,m in ipairs(modes) do
+            local b=modeButtons[i]
+            local on=config.farmMode==m
+            b.BackgroundColor3=on and accent or base
+            b.TextColor3=on and ink or muted
+        end
+    end
+    for i,m in ipairs(modes) do
+        local b=add("TextButton",{Text=m,TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=10,
+            BorderSizePixel=0,Position=UDim2.new(0,10+(i-1)*105,0,24),Size=UDim2.new(0,98,0,22)},modeCard)
+        round(b,6)
+        modeButtons[i]=b
+        b.MouseButton1Click:Connect(function()
+            config.farmMode=m
+            refreshModes()
+            saveMM2()
+            say("Farm mode: "..m)
+        end)
+    end
+    refreshModes()
+    toggle("Coin Farm","farm",function(on)
+        if on then
+            local waiting = false
+            pcall(function()
+                for _,gui in ipairs(game:GetService("Players").LocalPlayer.PlayerGui:GetDescendants()) do
+                    if gui:IsA("TextLabel") and gui.Text and gui.Text:lower():find("waiting for your turn") then
+                        waiting = true
+                        break
+                    end
+                end
+            end)
+            local hasCoins = false
+            pcall(function()
+                for _,obj in ipairs(workspace:GetDescendants()) do
+                    if obj:IsA("BasePart") and (obj.Name:lower():find("coin") or obj.Name:lower():find("token")) and obj.Transparency < 1 then
+                        hasCoins = true
+                        break
+                    end
+                end
+            end)
+            if inLobby() or waiting or not hasCoins then
+                say("Farm armed — will start when coins appear")
+            end
+            config.gun=false;config.returnLobby=false
+            say("Coin farm enabled")
+        else
+            say("Coin farm disabled")
+            -- Stand on the floor right above where we are
+            task.spawn(function()
+                local char,root,hum = localCharacter()
+                if not root or not hum then return end
+                local origin = root.Position
+                local params = RaycastParams.new()
+                params.FilterType = Enum.RaycastFilterType.Exclude
+                params.FilterDescendantsInstances = {char}
+                -- Raycast downward from high above to find real floor
+                local hit = workspace:Raycast(origin + Vector3.new(0,80,0), Vector3.new(0,-200,0), params)
+                if hit and hit.Position.Y > -10 then
+                    local stand = hit.Position + Vector3.new(0, 3.5, 0)
+                    root.CFrame = CFrame.new(stand)
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    root.AssemblyAngularVelocity = Vector3.zero
+                    hum.PlatformStand = false
+                    pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+                else
+                    -- Fallback: just stop and let gravity work from a safe height
+                    root.CFrame = CFrame.new(origin.X, math.max(origin.Y + 5, 10), origin.Z)
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    hum.PlatformStand = false
+                end
+                stopMovement()
+            end)
+        end
+    end)
+    -- Stop farm on death
+    local function hookDeath()
+        local _,_,hum = localCharacter()
+        if hum then
+            hum.Died:Connect(function()
+                if config.farm then
+                    config.farm=false
+                    stopMovement()
+                    say("Died — farm stopped")
+                end
+            end)
+        end
+    end
+    hookDeath()
+    game:GetService("Players").LocalPlayer.CharacterAdded:Connect(function()
+        task.wait(1)
+        hookDeath()
+        if config.farm and inLobby() then
+            config.farm=false
+            stopMovement()
+        end
+    end)
+    numberSetting("Farm speed (10-50)","farmSpeed",10,50)
+    toggle("Gun pickup","gun")
+    toggle("Gun outline","gunOutline")
+    toggle("Return to lobby","returnLobby")
+    action("Go to lobby",function() goLobby() end)
+    action("Go to map",function() goMap() end)
+
     scroll=playerScroll
     section("PLAYER UTILITIES")
     local chosenId
@@ -1227,47 +1438,197 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
+    -- V7.4: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
-        if not running then return end
-        local _,root,hum=localCharacter()
-        if speedHumanoid~=hum then
-            if speedHumanoid and speedHumanoid.Parent then
-                if speedApplied then speedHumanoid.WalkSpeed=speedOriginal end
-                if jumpApplied then speedHumanoid.JumpPower=jumpOriginal;speedHumanoid.UseJumpPower=jumpModeOriginal end
+        local char,root,hum=localCharacter()
+        if not root or not hum or hum.Health<=0 then
+            if speedApplied or jumpApplied then
+                speedApplied=false;jumpApplied=false
             end
-            speedHumanoid=hum;speedApplied=false;jumpApplied=false
-            if hum then speedOriginal=hum.WalkSpeed;jumpOriginal=hum.JumpPower;jumpModeOriginal=hum.UseJumpPower end
+            return
         end
-        if hum then
-            if config.speedOn then
-                if not speedApplied then speedOriginal=hum.WalkSpeed end
-                speedApplied=true;hum.WalkSpeed=config.speed
-            elseif speedApplied then hum.WalkSpeed=speedOriginal;speedApplied=false end
-            if config.jumpOn then
-                if not jumpApplied then jumpOriginal=hum.JumpPower;jumpModeOriginal=hum.UseJumpPower end
-                jumpApplied=true;hum.UseJumpPower=true;hum.JumpPower=config.jump
-            elseif jumpApplied then hum.JumpPower=jumpOriginal;hum.UseJumpPower=jumpModeOriginal;jumpApplied=false end
-        end
-        if fly and root and hum and hum.Health>0 then
-            local m=beginMotion(root,hum,"fly")
-            local direction=Vector3.zero
-            local camera=workspace.CurrentCamera
-            if camera and not Input:GetFocusedTextBox() then
-                local cf=camera.CFrame
-                local right=Vector3.new(cf.RightVector.X,0,cf.RightVector.Z)
-                if right.Magnitude>0.01 then right=right.Unit end
-                if Input:IsKeyDown(Enum.KeyCode.W) then direction=direction+cf.LookVector end
-                if Input:IsKeyDown(Enum.KeyCode.S) then direction=direction-cf.LookVector end
-                if Input:IsKeyDown(Enum.KeyCode.A) then direction=direction-right end
-                if Input:IsKeyDown(Enum.KeyCode.D) then direction=direction+right end
-                if Input:IsKeyDown(Enum.KeyCode.E) or Input:IsKeyDown(Enum.KeyCode.Space) then direction=direction+Vector3.yAxis end
-                if Input:IsKeyDown(Enum.KeyCode.Q) then direction=direction-Vector3.yAxis end
+
+        -- Speed
+        if config.speedOn then
+            if not speedApplied or speedHumanoid~=hum then
+                if speedApplied and speedHumanoid and speedHumanoid.Parent then
+                    speedHumanoid.WalkSpeed=speedOriginal
+                end
+                speedHumanoid=hum
+                speedOriginal=hum.WalkSpeed
+                speedApplied=true
             end
-            local velocity=direction.Magnitude>0 and direction.Unit*config.flySpeed or Vector3.zero
-            local heading=Vector3.new(direction.X,0,direction.Z)
-            driveMotion(m,velocity,dt,heading,18)
-        elseif fly then disableFly() end
-        if updateFarm then updateFarm(dt,root,hum) end
+            if hum.WalkSpeed~=config.speed then hum.WalkSpeed=config.speed end
+        elseif speedApplied and speedHumanoid and speedHumanoid.Parent then
+            speedHumanoid.WalkSpeed=speedOriginal
+            speedApplied=false
+        end
+
+        -- Jump
+        if config.jumpOn then
+            if not jumpApplied or speedHumanoid~=hum then
+                if jumpApplied and speedHumanoid and speedHumanoid.Parent then
+                    speedHumanoid.JumpPower=jumpOriginal
+                    speedHumanoid.UseJumpPower=jumpModeOriginal
+                end
+                if not speedHumanoid then speedHumanoid=hum end
+                jumpOriginal=hum.JumpPower
+                jumpModeOriginal=hum.UseJumpPower
+                jumpApplied=true
+            end
+            hum.UseJumpPower=true
+            if hum.JumpPower~=config.jump then hum.JumpPower=config.jump end
+        elseif jumpApplied and speedHumanoid and speedHumanoid.Parent then
+            speedHumanoid.JumpPower=jumpOriginal
+            speedHumanoid.UseJumpPower=jumpModeOriginal
+            jumpApplied=false
+        end
+
+        -- Gun outline
+        if config.gunOutline then
+            local gun=droppedGun()
+            if gun and gun.Parent then
+                if not gunAdornment or not gunAdornment.Parent or gunAdornment.Adornee~=gun then
+                    if gunAdornment then gunAdornment:Destroy() end
+                    gunAdornment=Instance.new("Highlight")
+                    gunAdornment.Name="SebbiesGunOutline"
+                    gunAdornment.Adornee=gun
+                    gunAdornment.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
+                    gunAdornment.FillColor=Color3.fromRGB(255,200,60)
+                    gunAdornment.OutlineColor=Color3.fromRGB(255,220,100)
+                    gunAdornment.FillTransparency=0.6
+                    gunAdornment.OutlineTransparency=0
+                    gunAdornment.Parent=overlays
+                end
+            elseif gunAdornment then
+                gunAdornment:Destroy();gunAdornment=nil
+            end
+        elseif gunAdornment then
+            gunAdornment:Destroy();gunAdornment=nil
+        end
+
+        -- Farm with noclip
+        if config.farm and inLobby() then
+            config.farm=false
+            stopMovement()
+            say("Round ended — farm stopped")
+        end
+        -- Throttled coin existence check (avoids full workspace scan every frame)
+        if not _G.SebbiesLastCoinCheck then _G.SebbiesLastCoinCheck = 0 end
+        if config.farm and os.clock() - _G.SebbiesLastCoinCheck > 1.5 then
+            _G.SebbiesLastCoinCheck = os.clock()
+            local coinCount = 0
+            pcall(function()
+                for _,obj in ipairs(workspace:GetDescendants()) do
+                    if obj:IsA("BasePart") and obj.Name:lower():find("coin") and obj.Transparency < 1 then
+                        coinCount = coinCount + 1
+                        if coinCount > 0 then break end
+                    end
+                end
+            end)
+            if coinCount == 0 then
+                config.farm = false
+                stopMovement()
+                say("No coins — farm stopped")
+            end
+        end
+        if config.farm and not fly then
+            -- Throttled waiting-text check
+            if not _G.SebbiesLastWaitingCheck then _G.SebbiesLastWaitingCheck = 0 end
+            local waitingText = false
+            if os.clock() - _G.SebbiesLastWaitingCheck > 0.8 then
+                _G.SebbiesLastWaitingCheck = os.clock()
+                pcall(function()
+                    local gui = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
+                    if gui then
+                        for _,lbl in ipairs(gui:GetDescendants()) do
+                            if lbl:IsA("TextLabel") and lbl.Text and lbl.Text:lower():find("waiting") then
+                                waitingText = true
+                                break
+                            end
+                        end
+                    end
+                end)
+                _G.SebbiesCachedWaiting = waitingText
+            else
+                waitingText = _G.SebbiesCachedWaiting or false
+            end
+            if waitingText or inLobby() then
+                if motion and motion.mode == "farm" then releaseMotion() end
+                if hum then hum.PlatformStand = false end
+                return
+            end
+            -- Use cached result for coin existence when possible
+            local coinExists = true
+            if os.clock() - (_G.SebbiesLastCoinCheck or 0) < 2 then
+                -- assume coins still exist between checks if farm is on
+                coinExists = true
+            else
+                coinExists = false
+                pcall(function()
+                    for _,obj in ipairs(workspace:GetDescendants()) do
+                        if obj:IsA("BasePart") and obj.Name:lower():find("coin") and obj.Transparency < 1 then
+                            coinExists = true
+                            break
+                        end
+                    end
+                end)
+            end
+            if coinExists then
+                pcall(updateFarm, dt, root, hum)
+                for _,part in ipairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") then part.CanCollide = false end
+                end
+                if hum then hum.PlatformStand = true end
+            else
+                if motion and motion.mode == "farm" then releaseMotion() end
+            end
+        end
+
+        -- Fly: face camera, noclip, go through walls
+        if fly then
+            local cam=workspace.CurrentCamera
+            if cam then
+                local look=cam.CFrame.LookVector
+                local right=cam.CFrame.RightVector
+                local move=Vector3.zero
+                if Input:IsKeyDown(Enum.KeyCode.W) then move=move+look end
+                if Input:IsKeyDown(Enum.KeyCode.S) then move=move-look end
+                if Input:IsKeyDown(Enum.KeyCode.A) then move=move-right end
+                if Input:IsKeyDown(Enum.KeyCode.D) then move=move+right end
+                if Input:IsKeyDown(Enum.KeyCode.Space) or Input:IsKeyDown(Enum.KeyCode.E) then move=move+Vector3.new(0,1,0) end
+                if Input:IsKeyDown(Enum.KeyCode.Q) then move=move+Vector3.new(0,-1,0) end
+                if move.Magnitude>0.01 then
+                    move=move.Unit*config.flySpeed
+                else
+                    move=Vector3.zero
+                end
+                -- Face camera look direction every frame
+                local face = look
+                if face.Magnitude < 0.1 then face = Vector3.new(0,0,-1) end
+                root.CFrame = CFrame.lookAt(root.Position, root.Position + face)
+                -- Force zero when still, cancel gravity
+                if move.Magnitude < 0.1 then
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    root.AssemblyAngularVelocity = Vector3.zero
+                else
+                    root.AssemblyLinearVelocity = move
+                    root.AssemblyAngularVelocity = Vector3.zero
+                end
+                if hum then
+                    hum.PlatformStand = true
+                    hum.AutoRotate = false
+                end
+                -- Noclip
+                for _,part in ipairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide=false
+                    end
+                end
+            end
+        elseif hum.PlatformStand and not (motion and motion.mode=="farm") then
+            hum.PlatformStand=false
+        end
     end)
     local function nearestCoin(root)
         if me:GetAttribute("SebbiesFloorRoutesEnabled")==true and me:GetAttribute("SebbiesTrainingParticipant")==true
@@ -1449,7 +1810,21 @@ do
         -- Ease out before arriving rather than overshooting and reversing.
         local speed=math.min(config.farmSpeed,50,math.sqrt(2*45*distance),distance*5)
         local desired=distance>0.35 and delta.Unit*speed or Vector3.zero
-        driveMotion(m,desired,dt,nil,waypoint.Y)
+        -- Stay under the map while tracking / collecting
+        local coinPos = target and target.Position or root.Position
+        local horizontalDist = (Vector3.new(coinPos.X,0,coinPos.Z) - Vector3.new(root.Position.X,0,root.Position.Z)).Magnitude
+        -- Under the floor while far, rise just above the coin when close
+        local underY = coinPos.Y - 8
+        -- Stay under. Only rise to just under the coin when close so we barely touch it
+        local goalY = horizontalDist > 6 and underY or (coinPos.Y - 2)
+        local yDiff = goalY - root.Position.Y
+        desired = Vector3.new(desired.X, math.clamp(yDiff * 4, -config.farmSpeed, config.farmSpeed), desired.Z)
+        driveMotion(m,desired,dt,nil,goalY)
+        if horizontalDist < 2.5 and math.abs(root.Position.Y - (coinPos.Y - 2)) < 2 then
+            visitedCoins[target] = os.clock()
+            moveTarget = nil
+            farmArrival = nil
+        end
         local collectionPosition=pickupRemote and waypoint or destination
         if collecting and (collectionPosition-root.Position).Magnitude<1.05 then
             farmArrival=farmArrival or os.clock()
@@ -1471,76 +1846,14 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            pcall(function()
-                local _,root,hum=localCharacter()
-                local lobby=inLobby()
-                farmLobby=lobby
-                local container=coinContainer()
-                if me.Character~=spawnCharacter then
-                    spawnCharacter=me.Character;pendingSpawn=true;spawnNotBefore=os.clock()+0.2
+            -- V7.4: restored basic coin selection loop
+            if config.farm and not fly then
+                local char,root,hum=localCharacter()
+                if root and hum and hum.Health>0 and not moveTarget then
+                    moveTarget=nearestCoin(root)
                 end
-                if lobby~=lastLobby then
-                    visitedCoins=setmetatable({},{__mode="k"});stopMovement()
-                    pendingSpawn=true;spawnNotBefore=os.clock()+0.4
-                    if not lobby then
-                        mapReturn=nil;mapReturnContainer=nil;spawnCache.map=nil;spawnCache.mapContainer=nil
-                    end
-                end
-                if pendingSpawn and root and hum and hum.Health>0 and not fly and not farmRoot and os.clock()>=math.max(teleportPauseUntil,spawnNotBefore)
-                    and hum.FloorMaterial~=Enum.Material.Air and root.CFrame.UpVector.Y>0.8 then
-                    -- Capture only on a character/round transition, never arbitrary later positions.
-                    if lobby then
-                        if not container or not lobbyReturn then
-                            lobbyReturn=CFrame.new(root.Position);spawnCache.lobby=lobbyReturn
-                            pendingSpawn=false
-                        end
-                    elseif container and (not lobbyReturn or (root.Position-lobbyReturn.Position).Magnitude>20) then
-                        mapReturn=CFrame.new(root.Position);mapReturnContainer=container
-                        spawnCache.map=mapReturn;spawnCache.mapContainer=container
-                        pendingSpawn=false
-                    end
-                end
-                if lobby and not lastLobby and config.returnLobby then goLobby() end
-                lastLobby=lobby
-                if not config.farm or config.farmMode~="XP + Nearest" or lobby then farmFull=false
-                elseif os.clock()>=nextBagCheck then
-                    nextBagCheck=os.clock()+0.6;farmFull=bagFull()
-                end
-                local gun=(config.gun or config.gunOutline) and droppedGun() or nil
-                if config.gunOutline and gun then
-                    if not gunAdornment or gunAdornment.Adornee~=gun then
-                        if gunAdornment then gunAdornment:Destroy() end
-                        gunAdornment=add("SelectionBox",{Name="SebbiesGunOutline",Adornee=gun,Color3=neutral,
-                            LineThickness=0.035,SurfaceTransparency=1},overlays)
-                    end
-                elseif gunAdornment then gunAdornment:Destroy();gunAdornment=nil end
-                if root and hum and hum.Health>0 and not lobby and config.gun and gun then tryGunPickup(root,gun) end
-                if config.farm and root and hum and hum.Health>0 and not lobby and not fly and os.clock()>=math.max(teleportPauseUntil,spawnNotBefore+0.45) and not farmFull then
-                    if not moveTarget or not moveTarget.Parent or moveTarget.Transparency>=0.99 then
-                        moveTarget=nearestCoin(root);farmArrival=nil
-                        if not moveTarget then
-                            local entranceY=authorizedTransitY(nil)
-                            if not undergroundRoute and not entranceY then stopMovement() end
-                            say(entranceY and "Waiting at configured training route" or "Waiting for coins")
-                        else
-                            local routeY=authorizedTransitY(moveTarget)
-                            if routeY then say("Training floor route | "..config.farmSpeed.." studs/s")
-                            else say("Surface farm | floor routes not configured") end
-                        end
-                    end
-                else
-                    if farmRoot or moveTarget then stopMovement() end
-                    if config.farm and farmFull and not lobby then say("XP mode: bag full, waiting for round end") end
-                end
-                if spectating then
-                    local target=selectedPlayer and selectedPlayer.Character and selectedPlayer.Character:FindFirstChildOfClass("Humanoid")
-                    if target and target.Health>0 and workspace.CurrentCamera then workspace.CurrentCamera.CameraSubject=target
-                    elseif not selectedPlayer or not selectedPlayer.Parent then
-                        spectating=false;selectedPlayer=nil;if hum and workspace.CurrentCamera then workspace.CurrentCamera.CameraSubject=hum end
-                    end
-                end
-            end)
-            task.wait(0.1)
+            end
+            task.wait(config.farm and 0.4 or 2)
         end
     end)
     local closeDashboard=(function()
@@ -1576,7 +1889,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V4.7"
+        subtitle.Text="CONTROL CENTER  /  V7.4"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1592,7 +1905,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V4.7",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V7.4",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1601,7 +1914,7 @@ do
     add("TextLabel",{Text="WORKSPACE",TextColor3=muted,Font=Enum.Font.GothamBold,TextSize=10,
         TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
         Position=UDim2.new(0,12,0,10),Size=UDim2.new(1,-24,0,20)},rail)
-    local body=add("Frame",{Name="SebbiesDashboardContent",BackgroundTransparency=1,
+    local body=add("Frame",{Name="SebbiesDashboardContent",BackgroundTransparency=1,ZIndex=5,
         Position=UDim2.new(0,182,0,78),Size=UDim2.new(0,474,0,408)},panel)
     local pageTitle=add("TextLabel",{Text="",TextColor3=ink,TextSize=23,Font=Enum.Font.GothamBold,
         TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
@@ -1666,6 +1979,115 @@ do
         local empty=query~="" and matches==0 and not picker.Visible
         if searchEmpty.Visible~=empty then searchEmpty.Visible=empty end
     end
+    -- Hitbox Size (5-25) and Transparency controls for the training page
+    local sizeCard=add("Frame",{Name="SebbiesSizeCard",BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
+        Position=UDim2.new(0,0,0,60),Size=UDim2.new(1,0,0,70),Visible=false},body);round(sizeCard,8)
+    local sizeLabel=add("TextLabel",{Text="Hitbox Size: "..tostring(_G.HeadSize or 10),BackgroundTransparency=1,TextColor3=ink,
+        Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,
+        Position=UDim2.new(0,12,0,8),Size=UDim2.new(1,-24,0,18)},sizeCard)
+    local sizeTrack=add("Frame",{BackgroundColor3=Color3.fromRGB(50,48,64),BorderSizePixel=0,
+        Position=UDim2.new(0,12,0,36),Size=UDim2.new(1,-24,0,16)},sizeCard);round(sizeTrack,8)
+    local sizeFill=add("Frame",{BackgroundColor3=accent,BorderSizePixel=0,Size=UDim2.new(0,0,1,0)},sizeTrack);round(sizeFill,8)
+    local function refreshSize()
+        local v=math.clamp(tonumber(_G.HeadSize) or 10,5,25)
+        _G.HeadSize=v
+        local pct=(v-5)/20
+        sizeFill.Size=UDim2.new(pct,0,1,0)
+        sizeLabel.Text="Hitbox Size: "..tostring(v)
+        pcall(savePreferences)
+    end
+    refreshSize()
+    local sizeDrag=false
+    sizeTrack.Active=true
+    sizeTrack.InputBegan:Connect(function(i)
+        if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+            sizeDrag=true
+            local rel=math.clamp((i.Position.X-sizeTrack.AbsolutePosition.X)/math.max(1,sizeTrack.AbsoluteSize.X),0,1)
+            _G.HeadSize=math.floor(5+rel*20+0.5)
+            refreshSize()
+        end
+    end)
+    sizeTrack.InputEnded:Connect(function(i)
+        if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then sizeDrag=false end
+    end)
+    game:GetService("UserInputService").InputChanged:Connect(function(i)
+        if sizeDrag and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then
+            local rel=math.clamp((i.Position.X-sizeTrack.AbsolutePosition.X)/math.max(1,sizeTrack.AbsoluteSize.X),0,1)
+            _G.HeadSize=math.floor(5+rel*20+0.5)
+            refreshSize()
+        end
+    end)
+
+    local transCard=add("Frame",{Name="SebbiesTransCard",BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
+        Position=UDim2.new(0,0,0,140),Size=UDim2.new(1,0,0,70),Visible=false},body);round(transCard,8)
+    local transLabel=add("TextLabel",{Text="Transparency: "..tostring(math.floor((_G.SebbiesHitboxTransparency or 0.7)*100)).."%",BackgroundTransparency=1,TextColor3=ink,
+        Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,
+        Position=UDim2.new(0,12,0,8),Size=UDim2.new(1,-24,0,18)},transCard)
+    local transTrack=add("Frame",{BackgroundColor3=Color3.fromRGB(50,48,64),BorderSizePixel=0,
+        Position=UDim2.new(0,12,0,36),Size=UDim2.new(1,-24,0,16)},transCard);round(transTrack,8)
+    local transFill=add("Frame",{BackgroundColor3=accent,BorderSizePixel=0,Size=UDim2.new(0,0,1,0)},transTrack);round(transFill,8)
+    local function refreshTrans()
+        local pct=math.clamp(tonumber(_G.SebbiesHitboxTransparency) or 0.7,0,1)
+        _G.SebbiesHitboxTransparency=pct
+        transFill.Size=UDim2.new(pct,0,1,0)
+        transLabel.Text="Transparency: "..tostring(math.floor(pct*100)).."%"
+        pcall(savePreferences)
+    end
+    refreshTrans()
+    local transDrag=false
+    transTrack.Active=true
+    transTrack.InputBegan:Connect(function(i)
+        if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+            transDrag=true
+            local rel=math.clamp((i.Position.X-transTrack.AbsolutePosition.X)/math.max(1,transTrack.AbsoluteSize.X),0,1)
+            _G.SebbiesHitboxTransparency=rel
+            refreshTrans()
+        end
+    end)
+    transTrack.InputEnded:Connect(function(i)
+        if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then transDrag=false end
+    end)
+    game:GetService("UserInputService").InputChanged:Connect(function(i)
+        if transDrag and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then
+            local rel=math.clamp((i.Position.X-transTrack.AbsolutePosition.X)/math.max(1,transTrack.AbsoluteSize.X),0,1)
+            _G.SebbiesHitboxTransparency=rel
+            refreshTrans()
+        end
+    end)
+
+    -- Player Display toggles (in the dashboard so they actually work)
+    local outlineCard=add("Frame",{Name="SebbiesOutlineCard",BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
+        Position=UDim2.new(0,0,0,60),Size=UDim2.new(1,0,0,50),Visible=false},body);round(outlineCard,8)
+    add("TextLabel",{Text="Player Outline",TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=13,
+        TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
+        Position=UDim2.new(0,12,0,0),Size=UDim2.new(1,-90,1,0)},outlineCard)
+    local outlineBtn=add("TextButton",{Text="OFF",TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=12,
+        BackgroundColor3=base,BorderSizePixel=0,Active=true,Position=UDim2.new(1,-72,0,11),Size=UDim2.new(0,60,0,28)},outlineCard)
+    round(outlineBtn,7)
+    outlineBtn.MouseButton1Click:Connect(function()
+        showHitboxOutline=not showHitboxOutline
+        outlineBtn.Text=showHitboxOutline and "ON" or "OFF"
+        outlineBtn.BackgroundColor3=showHitboxOutline and accent or base
+        task.defer(function() pcall(syncDisplay) end)
+        pcall(savePreferences)
+    end)
+
+    local namesCard=add("Frame",{Name="SebbiesNamesCard",BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
+        Position=UDim2.new(0,0,0,120),Size=UDim2.new(1,0,0,50),Visible=false},body);round(namesCard,8)
+    add("TextLabel",{Text="Player Names",TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=13,
+        TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
+        Position=UDim2.new(0,12,0,0),Size=UDim2.new(1,-90,1,0)},namesCard)
+    local namesBtn=add("TextButton",{Text="OFF",TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=12,
+        BackgroundColor3=base,BorderSizePixel=0,Active=true,Position=UDim2.new(1,-72,0,11),Size=UDim2.new(0,60,0,28)},namesCard)
+    round(namesBtn,7)
+    namesBtn.MouseButton1Click:Connect(function()
+        showNames=not showNames
+        namesBtn.Text=showNames and "ON" or "OFF"
+        namesBtn.BackgroundColor3=showNames and accent or base
+        pcall(syncDisplay)
+        pcall(savePreferences)
+    end)
+
     local expansionSwitch=add("TextButton",{
         Name="SebbiesExpansionSwitch",Text="Hitbox: OFF",TextColor3=ink,
         Font=Enum.Font.GothamBold,TextSize=14,BackgroundColor3=base,BorderSizePixel=0,
@@ -1682,15 +2104,21 @@ do
         expansionSwitch.BackgroundColor3=expansionEnabled and accent or base
     end)
     local navButtons={}
-    local navTitles={"Player & Movement","Hitbox Training","Player Display"}
+    local navTitles={"Autofarm","Player & Movement","Hitbox Training","Player Display"}
     local descriptions={
+        "Automatic coin and round farming utilities.",
         "Movement settings, player selection and session controls.",
         "Adjust training size and transparency.",
         "Control player names and display preferences."
     }
     local function openDashboard(index)
         navIndex=index
-        expansionSwitch.Visible=index==2
+        expansionSwitch.Visible=index==3
+        sizeCard.Visible=index==3
+        transCard.Visible=index==3
+        outlineCard.Visible=index==4
+        namesCard.Visible=index==4
+        if page then page.Visible=false end
         pageTitle.Text=navTitles[index]
         pageCaption.Text=descriptions[index]
         for i,b in pairs(navButtons) do
@@ -1699,29 +2127,36 @@ do
         end
         if index==1 then
             selectCategory(false)
+            selectUtilityPage(false)
+            search.Visible=true
+        elseif index==2 then
+            selectCategory(false)
             selectUtilityPage(true)
             search.Visible=true
         else
-            trainingPage=index==3
+            trainingPage=index==4
             selectCategory(true)
             search.Visible=false
         end
         tab1.Visible=false;tab2.Visible=false
         mainMM2.Visible=false;mainTraining.Visible=false
         roundTab.Visible=false;playerTab.Visible=false
+        -- Keep old controls fully hidden so only the new sidebar shows
+        if tab1 then tab1.Visible=false end
+        if tab2 then tab2.Visible=false end
         search.Text=""
         for _,list in ipairs({roundScroll,playerScroll}) do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V4.7" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V7.4" end
         filterControls()
     end
-    for index=2,#navTitles do
+    for index=1,#navTitles do
         local title=navTitles[index]
         local b=add("TextButton",{Text=title,TextColor3=muted,TextSize=12,Font=Enum.Font.GothamBold,
             TextXAlignment=Enum.TextXAlignment.Left,BackgroundColor3=base,BorderSizePixel=0,
-            Position=UDim2.new(0,9,0,39+(index-2)*43),Size=UDim2.new(1,-18,0,37)},rail)
+            Position=UDim2.new(0,9,0,39+(index-1)*43),Size=UDim2.new(1,-18,0,37)},rail)
         round(b,8);add("UIPadding",{PaddingLeft=UDim.new(0,9)},b)
         navButtons[index]=b
         b.MouseButton1Click:Connect(function() openDashboard(index) end)
@@ -1745,7 +2180,39 @@ do
     dashboardConnections[#dashboardConnections+1]=players.PlayerAdded:Connect(updateCount)
     dashboardConnections[#dashboardConnections+1]=players.PlayerRemoving:Connect(function() task.defer(updateCount) end)
     dashboardConnections[#dashboardConnections+1]=search:GetPropertyChangedSignal("Text"):Connect(filterControls)
-    openDashboard(2)
+    openDashboard(3)
+    panel.Visible = true
+    -- Destroy old player page so only the new buttons exist
+    if page and page.Parent then page:Destroy() end
+    if tab1 and tab1.Parent then tab1:Destroy() end
+    if tab2 and tab2.Parent then tab2:Destroy() end
+    -- Completely remove old UI elements so they cannot stack or lag
+    task.defer(function()
+        local keep = {}
+        if titleLabel then keep[titleLabel] = true end
+        if close then keep[close] = true end
+        local rail = panel:FindFirstChild("SebbiesNav")
+        local body = panel:FindFirstChild("SebbiesDashboardContent")
+        if rail then keep[rail] = true end
+        if body then keep[body] = true end
+        for _,child in ipairs(panel:GetChildren()) do
+            if not keep[child] and (child:IsA("GuiObject") or child:IsA("UIStroke") or child:IsA("UICorner") or child:IsA("UIScale")) then
+                -- Keep logo image and divider/hotkey if they exist
+                if not (child:IsA("ImageLabel") or child.Name == "SebbiesDivider" or child.Name == "SebbiesHotkey" or child.Name == "SebbiesSubtitle" or child.Name == "SebbiesPlayersPage") then
+                    pcall(function() child:Destroy() end)
+                end
+            end
+        end
+        -- Explicitly destroy known old controls
+        for _,obj in ipairs({tab1, tab2, mainMM2, mainTraining, sizeDisplay, minus, plus, sizeField, tMinus, tPlus, transparencyField, originalButton}) do
+            if obj and obj.Parent then pcall(function() obj:Destroy() end) end
+        end
+        if hitboxItems then
+            for _,item in ipairs(hitboxItems) do
+                if item and item.Parent then pcall(function() item:Destroy() end) end
+            end
+        end
+    end)
     return function()
         for _,c in ipairs(dashboardConnections) do c:Disconnect() end
     end
@@ -1771,11 +2238,10 @@ local function updateToggles()
         item[1].BackgroundColor3=item[2] and accent or base
     end
 end
+-- Enemy-only: used for hitbox expansion, not for drawing outlines.
 canShowOutline=function(player)
     if not player or player==me or inLobby() then return false end
 
-    -- Explicit team and game-provided visual markers take priority over role
-    -- guesses, which can briefly be stale during round transitions.
     local mine,theirs=resolveTeam(me),resolveTeam(player)
     if mine and theirs then return mine~=theirs end
     pcall(refreshVisualTeams)
@@ -1790,22 +2256,27 @@ canShowOutline=function(player)
     local relation=teamRelation(me,player)
     if relation=="enemy" then return true end
     if relation=="friendly" then return false end
-
-    -- No team / no role / pre-round → do not treat as enemy.
     return false
 end
 local function tint(player)
-    -- BLUE = no team / neutral / lobby
-    -- GREEN = my team / friendly
-    -- RED   = enemy / other team
-    if inLobby() then return neutral end
-    if canShowOutline(player) then return red end
-    local role=resolveRole(player)
-    if role=="sheriff" then return neutral end
-    if role=="murderer" then return red end
+    -- White for everyone by default.
+    -- Green = teammate, Blue = sheriff, Red = murderer.
+    if not player or player==me then return white end
+    if inLobby() then return white end
+
+    local theirRole=resolveRole(player)
+    if theirRole=="murderer" then return red end
+    if theirRole=="sheriff" then return sheriffBlue end
+
+    local mine,theirs=resolveTeam(me),resolveTeam(player)
+    if mine and theirs and mine==theirs then return green end
+
+    pcall(refreshVisualTeams)
+    if visualCache[player]=="friendly" then return green end
+
     local relation=teamRelation(me,player)
     if relation=="friendly" then return green end
-    return neutral
+    return white
 end
 local function clearCharacterOutline(record)
     if record.characterOutline then
@@ -1814,6 +2285,14 @@ local function clearCharacterOutline(record)
     end
 end
 local function clearHitbox(record)
+    if record.hitboxConn then record.hitboxConn:Disconnect() end
+    record.hitboxConn=nil
+    if record.hitboxPart then record.hitboxPart:Destroy() end
+    record.hitboxPart=nil
+    if record.hitboxHL then record.hitboxHL:Destroy() end
+    record.hitboxHL=nil
+    if record.hitboxBox then record.hitboxBox:Destroy() end
+    record.hitboxBox=nil
     if record.edges then for _,edge in ipairs(record.edges) do edge:Destroy() end end
     record.edges=nil
     record.edgeRoot=nil
@@ -1828,46 +2307,174 @@ local function dispose(record)
     if record.deathConnection then record.deathConnection:Disconnect();record.deathConnection=nil end
     clearHitbox(record)
     clearCharacterOutline(record)
+    if record.limbOutlines then
+        for _,box in pairs(record.limbOutlines) do
+            if box and box.Parent then box:Destroy() end
+        end
+        record.limbOutlines=nil
+    end
     clearName(record)
 end
 local function syncHitbox(record,root,color)
-    clearCharacterOutline(record)
-    if record.edgeRoot~=root then clearHitbox(record) end
-    if not root then return end
-    if not record.edges then
-        record.edges={}
-        record.edgeRoot=root
-        for i=1,12 do
-            record.edges[i]=add("BoxHandleAdornment",{
-                Name="SebbiesHitboxEdge",Adornee=root,AlwaysOnTop=true,
-                ZIndex=1,Transparency=0,Color3=color
-            },overlays)
+    if not root then clearHitbox(record);return end
+    local owner=players:GetPlayerFromCharacter(root.Parent)
+    local role=owner and resolveRole(owner)
+    if role~="murderer" and role~="sheriff" then
+        clearHitbox(record)
+        return
+    end
+    local size=math.clamp(tonumber(_G.HeadSize) or 10,5,25)
+    local trans=math.clamp(tonumber(_G.SebbiesHitboxTransparency) or 0.4,0,0.9)
+    local folder=workspace:FindFirstChild("SebbiesHitboxParts")
+    if not folder then
+        folder=Instance.new("Folder")
+        folder.Name="SebbiesHitboxParts"
+        folder.Parent=workspace
+    end
+    if not record.hitboxPart or not record.hitboxPart.Parent then
+        if record.hitboxPart then record.hitboxPart:Destroy() end
+        record.hitboxPart=Instance.new("Part")
+        record.hitboxPart.Name="SebbiesVisibleHitbox"
+        record.hitboxPart.Anchored=true
+        record.hitboxPart.CanCollide=false
+        record.hitboxPart.CanQuery=false
+        record.hitboxPart.CanTouch=false
+        record.hitboxPart.Massless=true
+        record.hitboxPart.CastShadow=false
+        record.hitboxPart.Material=Enum.Material.Neon
+        record.hitboxPart.Parent=folder
+        local hl=Instance.new("Highlight")
+        hl.Name="SebbiesHitboxHL"
+        hl.Adornee=record.hitboxPart
+        hl.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
+        hl.FillTransparency=trans
+        hl.OutlineTransparency=0
+        hl.OutlineColor=color
+        hl.FillColor=color
+        hl.Parent=overlays
+        record.hitboxHL=hl
+    end
+    record.hitboxPart.Size=Vector3.new(size,size,size)
+    record.hitboxPart.CFrame=root.CFrame
+    record.hitboxPart.Transparency=trans
+    record.hitboxPart.Color=color
+    if record.hitboxHL then
+        record.hitboxHL.FillTransparency=math.clamp(trans,0.3,0.7)
+        record.hitboxHL.FillColor=color
+        record.hitboxHL.OutlineColor=Color3.fromRGB(255,255,255)
+        record.hitboxHL.OutlineTransparency=0
+    end
+    -- Keep hitbox glued to the player (connection created only once per record)
+    if not record.hitboxConn then
+        local currentRoot = root
+        record.hitboxConn = game:GetService("RunService").Heartbeat:Connect(function()
+            if record.hitboxPart and record.hitboxPart.Parent and currentRoot and currentRoot.Parent then
+                record.hitboxPart.CFrame = currentRoot.CFrame
+            else
+                if record.hitboxConn then record.hitboxConn:Disconnect() end
+                record.hitboxConn = nil
+            end
+        end)
+    end
+end
+local function isFullyInvisible(character)
+    local head=character and character:FindFirstChild("Head")
+    local root=character and character:FindFirstChild("HumanoidRootPart")
+    local part=(head and head:IsA("BasePart") and head) or (root and root:IsA("BasePart") and root)
+    if not part then return true end
+    return (part.Transparency or 0)>=0.95 or (part.LocalTransparencyModifier or 0)>=0.95
+end
+
+local function clearLimbOutlines(record)
+    if record.limbOutlines then
+        for _,box in pairs(record.limbOutlines) do
+            if box and box.Parent then box:Destroy() end
         end
     end
-    for _,edge in ipairs(record.edges) do edge.Color3=color end
-    if record.edgeSize==root.Size then return end
-    record.edgeSize=root.Size
-    local sz=root.Size
-    local hx,hy,hz=sz.X/2,sz.Y/2,sz.Z/2
-    local thickness=0.035
-    local index=0
-    for _,a in ipairs({-1,1}) do
-        for _,b in ipairs({-1,1}) do
-            index=index+1
-            record.edges[index].Size=Vector3.new(sz.X+thickness,thickness,thickness)
-            record.edges[index].CFrame=CFrame.new(0,a*hy,b*hz)
-            index=index+1
-            record.edges[index].Size=Vector3.new(thickness,sz.Y+thickness,thickness)
-            record.edges[index].CFrame=CFrame.new(a*hx,0,b*hz)
-            index=index+1
-            record.edges[index].Size=Vector3.new(thickness,thickness,sz.Z+thickness)
-            record.edges[index].CFrame=CFrame.new(a*hx,b*hy,0)
+    record.limbOutlines=nil
+end
+
+local function syncGhostLimbOutlines(record,character,color)
+    -- Highlight cannot draw on fully transparent meshes. Outline each body part
+    -- individually so the shape still follows the character (not one big box).
+    clearCharacterOutline(record)
+    if record.edges then clearHitbox(record) end
+    if not record.limbOutlines then record.limbOutlines={} end
+    local seen={}
+    for _,part in ipairs(character:GetChildren()) do
+        if part:IsA("BasePart") and part.Name~="HumanoidRootPart" then
+            seen[part]=true
+            local box=record.limbOutlines[part]
+            if not box or not box.Parent then
+                box=add("SelectionBox",{
+                    Name="SebbiesLimbOutline",
+                    Adornee=part,
+                    Color3=color,
+                    LineThickness=0.03,
+                    SurfaceTransparency=1,
+                    Transparency=0
+                },overlays)
+                record.limbOutlines[part]=box
+            else
+                box.Adornee=part
+                box.Color3=color
+                box.Visible=true
+                box.LineThickness=0.03
+                box.SurfaceTransparency=1
+            end
+        end
+    end
+    -- Also outline accessories handles for fuller body shape
+    for _,acc in ipairs(character:GetChildren()) do
+        if acc:IsA("Accessory") then
+            local handle=acc:FindFirstChild("Handle")
+            if handle and handle:IsA("BasePart") then
+                seen[handle]=true
+                local box=record.limbOutlines[handle]
+                if not box or not box.Parent then
+                    box=add("SelectionBox",{
+                        Name="SebbiesLimbOutline",
+                        Adornee=handle,
+                        Color3=color,
+                        LineThickness=0.025,
+                        SurfaceTransparency=1,
+                        Transparency=0
+                    },overlays)
+                    record.limbOutlines[handle]=box
+                else
+                    box.Adornee=handle
+                    box.Color3=color
+                    box.Visible=true
+                end
+            end
+        end
+    end
+    for part,box in pairs(record.limbOutlines) do
+        if not seen[part] or not part.Parent then
+            if box and box.Parent then box:Destroy() end
+            record.limbOutlines[part]=nil
         end
     end
 end
+
 local function syncCharacterOutline(record,character,color)
+    if not character then
+        clearHitbox(record)
+        clearCharacterOutline(record)
+        clearLimbOutlines(record)
+        return
+    end
+
+    -- Ghost / full invisibility: per-limb SelectionBox so outline follows the
+    -- character shape instead of a single bounding box.
+    if isFullyInvisible(character) then
+        syncGhostLimbOutlines(record,character,color)
+        return
+    end
+
+    -- Visible: normal Highlight outline (original look). Clear any ghost limbs.
+    clearLimbOutlines(record)
     if record.edgeRoot or record.edges then clearHitbox(record) end
-    -- Parent to local overlays so Ghost / transparency cannot wipe the outline.
     if record.characterOutline then
         if not record.characterOutline.Parent or record.characterOutline.Adornee~=character then
             clearCharacterOutline(record)
@@ -1891,7 +2498,6 @@ local function syncCharacterOutline(record,character,color)
 end
 local function syncName(record,player,anchor,color)
     if not anchor or not anchor:IsA("BasePart") then clearName(record);return end
-    -- Parent to local overlays so the tag survives Ghost transparency.
     if record.label and not record.label.Parent then clearName(record) end
     if not record.label then
         record.label=add("BillboardGui",{Name="SebbiesPlayerName",AlwaysOnTop=true,
@@ -1906,6 +2512,10 @@ local function syncName(record,player,anchor,color)
     record.text.TextColor3=color
 end
 local function syncDisplay()
+    if not showHitboxOutline and not showNames and not expansionEnabled then
+        sweepInactiveHitboxes()
+        return
+    end
     sweepInactiveHitboxes()
     local seen={}
     for _,player in ipairs(players:GetPlayers()) do
@@ -1931,12 +2541,12 @@ local function syncDisplay()
                 local color=tint(player)
                 local root=character:FindFirstChild("HumanoidRootPart")
                 if root and not root:IsA("BasePart") then root=nil end
-                if showHitboxOutline and canShowOutline(player) then
+                if showHitboxOutline then
+                    syncCharacterOutline(record,character,color)
                     if expansionEnabled and root and canExpandRoot(root) then
                         syncHitbox(record,root,color)
                     else
                         clearHitbox(record)
-                        syncCharacterOutline(record,character,color)
                     end
                 else
                     clearHitbox(record)
@@ -1951,13 +2561,17 @@ local function syncDisplay()
         if edge:IsA("BoxHandleAdornment") and edge.Name=="SebbiesHitboxEdge" then
             local root=edge.Adornee
             local owner=root and players:GetPlayerFromCharacter(root.Parent)
-            if not root or not owner or not canShowOutline(owner) or not canExpandRoot(root) then edge:Destroy() end
+            local char=root and root.Parent
+            local keep=root and owner and isLivingCharacter(char) and showHitboxOutline
+                and (canExpandRoot(root) or isFullyInvisible(char))
+            if not keep then edge:Destroy() end
         end
     end
 end
 local function apply()
     updateToggles();savePreferences();pcall(syncDisplay)
 end
+pcall(updateToggles)
 hitboxToggle.MouseButton1Click:Connect(function() showHitboxOutline=not showHitboxOutline;apply() end)
 namesToggle.MouseButton1Click:Connect(function() showNames=not showNames;apply() end)
 local function cleanup()
@@ -1973,7 +2587,12 @@ _G.SebbiesPlayerDisplayCleanup=cleanup
 panel.AncestryChanged:Connect(function() if not panel:IsDescendantOf(game) then cleanup() end end)
 updateToggles()
 task.spawn(function()
-    while active and panel:IsDescendantOf(game) do pcall(syncDisplay);task.wait(0.1) end
+    while active and panel:IsDescendantOf(game) do
+        if showHitboxOutline or showNames or expansionEnabled or config.gunOutline then
+            pcall(syncDisplay)
+        end
+        task.wait(0.8)
+    end
     cleanup()
 end)
 
