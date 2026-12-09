@@ -156,6 +156,7 @@ local function destroyRecord(rec)
     if rec.nameGui then rec.nameGui:Destroy() end
     if rec.hitbox then rec.hitbox:Destroy() end
     if rec.hitboxHL then rec.hitboxHL:Destroy() end
+    if rec.hitboxBox then rec.hitboxBox:Destroy() end
     if rec.conn then rec.conn:Disconnect() end
 end
 
@@ -222,7 +223,7 @@ local function syncOne(player)
             rec.hitbox.Size = Vector3.new(headSize, headSize, headSize)
             rec.hitbox.Parent = overlays
 
-            -- White outline that shows through walls
+            -- White outline that shows through walls (Highlight + SelectionBox)
             rec.hitboxHL = Instance.new("Highlight")
             rec.hitboxHL.Name = "SebbiesHitboxOutline"
             rec.hitboxHL.Adornee = rec.hitbox
@@ -231,6 +232,15 @@ local function syncOne(player)
             rec.hitboxHL.OutlineTransparency = 0
             rec.hitboxHL.OutlineColor = WHITE
             rec.hitboxHL.Parent = overlays
+
+            rec.hitboxBox = Instance.new("SelectionBox")
+            rec.hitboxBox.Name = "SebbiesHitboxEdges"
+            rec.hitboxBox.Adornee = rec.hitbox
+            rec.hitboxBox.Color3 = WHITE
+            rec.hitboxBox.LineThickness = 0.08
+            rec.hitboxBox.Transparency = 0
+            rec.hitboxBox.SurfaceTransparency = 1
+            rec.hitboxBox.Parent = overlays
 
             rec.conn = RunService.Heartbeat:Connect(function()
                 if rec.hitbox and rec.hitbox.Parent and root and root.Parent then
@@ -245,6 +255,7 @@ local function syncOne(player)
     else
         if rec.hitbox then rec.hitbox:Destroy(); rec.hitbox = nil end
         if rec.hitboxHL then rec.hitboxHL:Destroy(); rec.hitboxHL = nil end
+        if rec.hitboxBox then rec.hitboxBox:Destroy(); rec.hitboxBox = nil end
         if rec.conn then rec.conn:Disconnect(); rec.conn = nil end
     end
 
@@ -314,6 +325,30 @@ local function restoreCharacter()
     originalCanCollide = {}
 end
 
+local function inLobby()
+    local gui = me:FindFirstChildOfClass("PlayerGui")
+    if not gui then return true end
+    for _, label in ipairs(gui:GetDescendants()) do
+        if label:IsA("TextLabel") and label.Visible and label.TextTransparency < 0.9 then
+            local t = label.Text:lower():gsub("<[^>]*>", "")
+            if t:find("waiting") or t:find("intermission") or t:find("lobby")
+                or t:find("round over") or t:find("vote for") or t:find("loading map")
+                or t:find("next round") then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function canFarm()
+    local char = me.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then return false end
+    if inLobby() then return false end
+    return true
+end
+
 local function stopFarm()
     farmEnabled = false
     if farmConn then farmConn:Disconnect(); farmConn = nil end
@@ -358,6 +393,14 @@ local function startFarm()
     if farmConn then return end
     farmConn = RunService.Heartbeat:Connect(function(dt)
         if not farmEnabled then return end
+        if not canFarm() then
+            -- In lobby or dead: stay put, don't move
+            local char = me.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hum then hum.PlatformStand = false end
+            farmTarget = nil
+            return
+        end
         local char = me.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
         local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -372,9 +415,9 @@ local function startFarm()
         local floorNum, floorY = getFloorInfo(coin.Position.Y)
         local hideY
         if floorNum == 1 then
-            hideY = floorY - 8 -- under floor 1
+            hideY = floorY - 25 -- deep under floor 1
         else
-            hideY = floorY - 8 -- under floor 2 (on roof of floor 1)
+            hideY = floorY - 18 -- under floor 2 / on roof of floor 1, still low
         end
 
         local goalX, goalZ = coin.Position.X, coin.Position.Z
@@ -385,9 +428,9 @@ local function startFarm()
         local layCFrame = CFrame.new(root.Position) * CFrame.Angles(math.rad(90), 0, 0)
 
         local targetY = hideY
-        -- When close horizontally, rise 1 stud to collect
-        if distXZ < 3 then
-            targetY = coin.Position.Y - 0.5
+        -- Only rise in the last ~1.5 studs to touch the coin
+        if distXZ < 1.5 then
+            targetY = coin.Position.Y - 0.3
         end
 
         local yDiff = targetY - currentY
