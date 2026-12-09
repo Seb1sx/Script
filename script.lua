@@ -1172,7 +1172,7 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
-    -- Autofarm / Round Farm controls (V6.8)
+    -- Autofarm / Round Farm controls (V6.9)
     section("AUTO FARM")
     -- Farm mode selector
     local modeCard=add("Frame",{BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
@@ -1214,9 +1214,18 @@ do
                     end
                 end
             end)
-            if inLobby() or waiting then
+            local hasCoins = false
+            pcall(function()
+                for _,obj in ipairs(workspace:GetDescendants()) do
+                    if obj:IsA("BasePart") and (obj.Name:lower():find("coin") or obj.Name:lower():find("token")) and obj.Transparency < 1 then
+                        hasCoins = true
+                        break
+                    end
+                end
+            end)
+            if inLobby() or waiting or not hasCoins then
                 config.farm=false
-                say("Wait for the round to start")
+                say("Wait for coins to spawn")
                 return
             end
             config.gun=false;config.returnLobby=false
@@ -1248,6 +1257,28 @@ do
                 end
                 stopMovement()
             end)
+        end
+    end)
+    -- Stop farm on death
+    local function hookDeath()
+        local _,_,hum = localCharacter()
+        if hum then
+            hum.Died:Connect(function()
+                if config.farm then
+                    config.farm=false
+                    stopMovement()
+                    say("Died — farm stopped")
+                end
+            end)
+        end
+    end
+    hookDeath()
+    game:GetService("Players").LocalPlayer.CharacterAdded:Connect(function()
+        task.wait(1)
+        hookDeath()
+        if config.farm and inLobby() then
+            config.farm=false
+            stopMovement()
         end
     end)
     numberSetting("Farm speed (10-50)","farmSpeed",10,50)
@@ -1392,7 +1423,7 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V6.8: speed, jump, fly, and farm heartbeat
+    -- V6.9: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
         local char,root,hum=localCharacter()
         if not root or not hum or hum.Health<=0 then
@@ -1499,9 +1530,14 @@ do
                 local face = look
                 if face.Magnitude < 0.1 then face = Vector3.new(0,0,-1) end
                 root.CFrame = CFrame.lookAt(root.Position, root.Position + face)
-                -- Zero velocity when still so you don't sink
-                root.AssemblyLinearVelocity = move
-                root.AssemblyAngularVelocity = Vector3.zero
+                -- Force zero when still, cancel gravity
+                if move.Magnitude < 0.1 then
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    root.AssemblyAngularVelocity = Vector3.zero
+                else
+                    root.AssemblyLinearVelocity = move
+                    root.AssemblyAngularVelocity = Vector3.zero
+                end
                 if hum then
                     hum.PlatformStand = true
                     hum.AutoRotate = false
@@ -1731,7 +1767,7 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            -- V6.8: restored basic coin selection loop
+            -- V6.9: restored basic coin selection loop
             if config.farm and not fly then
                 local char,root,hum=localCharacter()
                 if root and hum and hum.Health>0 and not moveTarget then
@@ -1774,7 +1810,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V6.8"
+        subtitle.Text="CONTROL CENTER  /  V6.9"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1790,7 +1826,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V6.8",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V6.9",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1998,7 +2034,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.8" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.9" end
         filterControls()
     end
     for index=1,#navTitles do
@@ -2043,7 +2079,7 @@ do
         for _,child in ipairs(panel:GetChildren()) do
             if not keep[child] and (child:IsA("GuiObject") or child:IsA("UIStroke") or child:IsA("UICorner") or child:IsA("UIScale")) then
                 -- Keep logo image and divider/hotkey if they exist
-                if not (child:IsA("ImageLabel") or child.Name == "SebbiesDivider" or child.Name == "SebbiesHotkey" or child.Name == "SebbiesSubtitle") then
+                if not (child:IsA("ImageLabel") or child.Name == "SebbiesDivider" or child.Name == "SebbiesHotkey" or child.Name == "SebbiesSubtitle" or child.Name == "SebbiesPlayersPage") then
                     pcall(function() child:Destroy() end)
                 end
             end
