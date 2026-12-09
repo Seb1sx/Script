@@ -378,19 +378,24 @@ end
 
 local function findCoin(root)
     local container = coinContainer()
-    local scope = container or workspace
+    local scopes = {}
+    if container then scopes[1] = container end
+    scopes[#scopes+1] = workspace
     local best, bestDist
-    for _, obj in ipairs(scope:GetDescendants()) do
-        if obj:IsA("BasePart") and obj.Transparency < 0.99 then
-            local n = obj.Name:lower()
-            local pn = obj.Parent and obj.Parent.Name:lower() or ""
-            if n:find("coin") or n == "token" or n:find("cash") or n:find("money") or pn:find("coin") then
-                local d = (obj.Position - root.Position).Magnitude
-                if not bestDist or d < bestDist then
-                    best, bestDist = obj, d
+    for _, scope in ipairs(scopes) do
+        for _, obj in ipairs(scope:GetDescendants()) do
+            if obj:IsA("BasePart") and obj.Transparency < 0.99 then
+                local n = obj.Name:lower()
+                local pn = obj.Parent and obj.Parent.Name:lower() or ""
+                if n:find("coin") or n == "token" or n:find("cash") or n:find("money") or n:find("xp") or pn:find("coin") then
+                    local d = (obj.Position - root.Position).Magnitude
+                    if not bestDist or d < bestDist then
+                        best, bestDist = obj, d
+                    end
                 end
             end
         end
+        if best then break end
     end
     return best
 end
@@ -457,33 +462,44 @@ local function startAutoGun()
     if gunConn then return end
     gunConn = RunService.Heartbeat:Connect(function()
         if not autoGun then return end
-        if os.clock() - lastGunCheck < 0.8 then return end
+        if os.clock() - lastGunCheck < 0.5 then return end
         lastGunCheck = os.clock()
         local char = me.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
         if not root then return end
         local hasGun = false
         for _, t in ipairs(char:GetChildren()) do
-            if t:IsA("Tool") and t.Name:lower():find("gun") then hasGun = true end
+            if t:IsA("Tool") and (t.Name:lower():find("gun") or t.Name:lower():find("revolver")) then hasGun = true end
         end
         if not hasGun then
             for _, t in ipairs(me.Backpack:GetChildren()) do
-                if t:IsA("Tool") and t.Name:lower():find("gun") then hasGun = true end
+                if t:IsA("Tool") and (t.Name:lower():find("gun") or t.Name:lower():find("revolver")) then hasGun = true end
             end
         end
         if hasGun then return end
 
+        local closest, closestDist
         for _, obj in ipairs(workspace:GetDescendants()) do
-            if obj:IsA("Tool") and obj.Name:lower():find("gun") then
-                local handle = obj:FindFirstChild("Handle")
-                if handle and (handle.Position - root.Position).Magnitude < 10 then
-                    pcall(function()
-                        firetouchinterest(root, handle, 0)
-                        firetouchinterest(root, handle, 1)
-                    end)
-                    break
+            if obj:IsA("Tool") and (obj.Name:lower():find("gun") or obj.Name:lower():find("revolver")) then
+                local handle = obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")
+                if handle then
+                    local d = (handle.Position - root.Position).Magnitude
+                    if not closestDist or d < closestDist then
+                        closest, closestDist = handle, d
+                    end
                 end
             end
+        end
+        if closest then
+            pcall(function()
+                local old = root.CFrame
+                root.CFrame = closest.CFrame
+                firetouchinterest(root, closest, 0)
+                task.wait(0.05)
+                firetouchinterest(root, closest, 1)
+                task.wait(0.05)
+                root.CFrame = old
+            end)
         end
     end)
 end
