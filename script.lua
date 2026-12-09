@@ -558,6 +558,8 @@ for _,child in ipairs(workspace:GetChildren()) do
 end
 local overlays = add("Folder",{Name="SebbiesVisualOverlays"},workspace)
 panel.Size=UDim2.new(0,370,0,400)
+panel.Draggable=false
+panel.Active=true
 panel.Position=UDim2.new(0.5,-185,0.5,-200)
 local hitboxItems={}
 for _,item in ipairs(panel:GetChildren()) do
@@ -1168,13 +1170,22 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
-    -- Autofarm / Round Farm controls (V6.3)
+    -- Autofarm / Round Farm controls (V6.4)
     section("AUTO FARM")
     toggle("Coin Farm","farm",function(on)
         if on then
-            if inLobby() then
+            local waiting = false
+            pcall(function()
+                for _,gui in ipairs(game:GetService("Players").LocalPlayer.PlayerGui:GetDescendants()) do
+                    if gui:IsA("TextLabel") and gui.Text and gui.Text:lower():find("waiting for your turn") then
+                        waiting = true
+                        break
+                    end
+                end
+            end)
+            if inLobby() or waiting then
                 config.farm=false
-                say("Not in a round — farm disabled")
+                say("Wait for the round to start")
                 return
             end
             config.gun=false;config.returnLobby=false
@@ -1350,7 +1361,7 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V6.3: speed, jump, fly, and farm heartbeat
+    -- V6.4: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
         local char,root,hum=localCharacter()
         if not root or not hum or hum.Health<=0 then
@@ -1447,11 +1458,17 @@ do
                 else
                     move=Vector3.zero
                 end
-                -- Face where the camera is looking
-                root.CFrame=CFrame.lookAt(root.Position, root.Position+look)
-                root.AssemblyLinearVelocity=move
-                root.AssemblyAngularVelocity=Vector3.zero
-                if hum then hum.PlatformStand=true end
+                -- Face camera look direction every frame
+                local face = look
+                if face.Magnitude < 0.1 then face = Vector3.new(0,0,-1) end
+                root.CFrame = CFrame.lookAt(root.Position, root.Position + face)
+                -- Zero velocity when still so you don't sink
+                root.AssemblyLinearVelocity = move
+                root.AssemblyAngularVelocity = Vector3.zero
+                if hum then
+                    hum.PlatformStand = true
+                    hum.AutoRotate = false
+                end
                 -- Noclip
                 for _,part in ipairs(char:GetDescendants()) do
                     if part:IsA("BasePart") then
@@ -1679,7 +1696,7 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            -- V6.3: restored basic coin selection loop
+            -- V6.4: restored basic coin selection loop
             if config.farm and not fly then
                 local char,root,hum=localCharacter()
                 if root and hum and hum.Health>0 and not moveTarget then
@@ -1722,7 +1739,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V6.3"
+        subtitle.Text="CONTROL CENTER  /  V6.4"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1738,7 +1755,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V6.3",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V6.4",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1831,6 +1848,7 @@ do
     end
     refreshSize()
     local sizeDrag=false
+    sizeTrack.Active=true
     sizeTrack.InputBegan:Connect(function(i)
         if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
             sizeDrag=true
@@ -1867,6 +1885,7 @@ do
     end
     refreshTrans()
     local transDrag=false
+    transTrack.Active=true
     transTrack.InputBegan:Connect(function(i)
         if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
             transDrag=true
@@ -1944,7 +1963,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.3" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.4" end
         filterControls()
     end
     for index=1,#navTitles do
@@ -2258,6 +2277,10 @@ local function syncName(record,player,anchor,color)
     record.text.TextColor3=color
 end
 local function syncDisplay()
+    if inLobby() then
+        sweepInactiveHitboxes()
+        return
+    end
     if not showHitboxOutline and not showNames and not expansionEnabled then
         sweepInactiveHitboxes()
         return
@@ -2333,8 +2356,10 @@ panel.AncestryChanged:Connect(function() if not panel:IsDescendantOf(game) then 
 updateToggles()
 task.spawn(function()
     while active and panel:IsDescendantOf(game) do
-        pcall(syncDisplay)
-        task.wait(4)
+        if showHitboxOutline or showNames or expansionEnabled then
+            pcall(syncDisplay)
+        end
+        task.wait(5)
     end
     cleanup()
 end)
