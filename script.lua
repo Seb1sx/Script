@@ -1172,7 +1172,7 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
-    -- Autofarm / Round Farm controls (V7.1)
+    -- Autofarm / Round Farm controls (V7.2)
     section("AUTO FARM")
     -- Farm mode selector
     local modeCard=add("Frame",{BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
@@ -1421,7 +1421,7 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V7.1: speed, jump, fly, and farm heartbeat
+    -- V7.2: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
         local char,root,hum=localCharacter()
         if not root or not hum or hum.Health<=0 then
@@ -1512,14 +1512,24 @@ do
             end
         end
         if config.farm and not fly then
-            pcall(updateFarm,dt,root,hum)
-            -- Noclip while farming so it can go through walls / under the map
-            for _,part in ipairs(char:GetDescendants()) do
-                if part:IsA("BasePart") then
-                    part.CanCollide=false
+            local coinExists=false
+            pcall(function()
+                for _,obj in ipairs(workspace:GetDescendants()) do
+                    if obj:IsA("BasePart") and obj.Name:lower():find("coin") and obj.Transparency<1 then
+                        coinExists=true;break
+                    end
                 end
+            end)
+            if not coinExists or inLobby() then
+                config.farm=false
+                stopMovement()
+            else
+                pcall(updateFarm,dt,root,hum)
+                for _,part in ipairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") then part.CanCollide=false end
+                end
+                if hum then hum.PlatformStand=true end
             end
-            if hum then hum.PlatformStand=true end
         end
 
         -- Fly: face camera, noclip, go through walls
@@ -1782,7 +1792,7 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            -- V7.1: restored basic coin selection loop
+            -- V7.2: restored basic coin selection loop
             if config.farm and not fly then
                 local char,root,hum=localCharacter()
                 if root and hum and hum.Health>0 and not moveTarget then
@@ -1825,7 +1835,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V7.1"
+        subtitle.Text="CONTROL CENTER  /  V7.2"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1841,7 +1851,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V7.1",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V7.2",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -2004,7 +2014,7 @@ do
         showHitboxOutline=not showHitboxOutline
         outlineBtn.Text=showHitboxOutline and "ON" or "OFF"
         outlineBtn.BackgroundColor3=showHitboxOutline and accent or base
-        pcall(syncDisplay)
+        task.defer(function() pcall(syncDisplay) end)
         pcall(savePreferences)
     end)
 
@@ -2085,7 +2095,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V7.1" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V7.2" end
         filterControls()
     end
     for index=1,#navTitles do
@@ -2118,6 +2128,10 @@ do
     dashboardConnections[#dashboardConnections+1]=search:GetPropertyChangedSignal("Text"):Connect(filterControls)
     openDashboard(3)
     panel.Visible = true
+    -- Destroy old player page so only the new buttons exist
+    if page and page.Parent then page:Destroy() end
+    if tab1 and tab1.Parent then tab1:Destroy() end
+    if tab2 and tab2.Parent then tab2:Destroy() end
     -- Completely remove old UI elements so they cannot stack or lag
     task.defer(function()
         local keep = {}
@@ -2442,10 +2456,6 @@ local function syncName(record,player,anchor,color)
     record.text.TextColor3=color
 end
 local function syncDisplay()
-    if inLobby() then
-        sweepInactiveHitboxes()
-        return
-    end
     if not showHitboxOutline and not showNames and not expansionEnabled then
         sweepInactiveHitboxes()
         return
