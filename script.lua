@@ -533,7 +533,9 @@ local records = {}
 local active = true
 local green = Color3.fromRGB(64,220,142)
 local red = Color3.fromRGB(255,96,105)
-local neutral = Color3.fromRGB(112,185,255)
+local neutral = Color3.fromRGB(255,255,255)
+local sheriffBlue = Color3.fromRGB(80,170,255)
+local white = Color3.fromRGB(255,255,255)
 local base = Color3.fromRGB(45,43,56)
 local function round(obj,radius)
     add("UICorner",{CornerRadius=UDim.new(0,radius or 8)},obj)
@@ -578,7 +580,7 @@ local function option(y,title,detail)
 end
 local hitboxToggle=option(0,"Player outline","Character outline when hitbox is off")
 local namesToggle=option(70,"Player names","Display names above characters")
-add("TextLabel",{Text="GREEN / RED  |  SHERIFF: BLUE",BackgroundTransparency=1,TextColor3=muted,
+add("TextLabel",{Text="WHITE = everyone  |  GREEN = teammate  |  BLUE = sheriff  |  RED = murderer",BackgroundTransparency=1,TextColor3=muted,
     Font=Enum.Font.GothamBold,TextSize=10,Position=UDim2.new(0,0,0,150),Size=UDim2.new(1,0,0,22)},page)
 local subtitle=panel:FindFirstChild("SebbiesSubtitle")
 local function switchPage(second)
@@ -752,7 +754,7 @@ do
     local moveTarget,farmRoot,farmArrival
     local undergroundRoute, farmSafeReturn
     local farmHeading=Vector3.new(0,0,-1)
-    local farmLobby=true
+    local farmLobby=false
     local farmFull=false
     local updateFarm,disableFly,refreshFarmUI
     local spawnCache=_G.SebbiesSpawnCache
@@ -1273,16 +1275,101 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V5.8: restored basic farm / fly / speed heartbeat
+    -- V5.8: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
         local char,root,hum=localCharacter()
-        if not root or not hum or hum.Health<=0 then return end
-        if config.farm and not fly then
-            updateFarm(dt,root,hum)
-        elseif fly then
-            -- fly handling is driven by the existing motion system when fly=true
+        if not root or not hum or hum.Health<=0 then
+            if speedApplied or jumpApplied then
+                speedApplied=false;jumpApplied=false
+            end
+            return
         end
-        -- Speed / jump are applied via the existing humanoid property toggles
+
+        -- Speed
+        if config.speedOn then
+            if not speedApplied or speedHumanoid~=hum then
+                if speedApplied and speedHumanoid and speedHumanoid.Parent then
+                    speedHumanoid.WalkSpeed=speedOriginal
+                end
+                speedHumanoid=hum
+                speedOriginal=hum.WalkSpeed
+                speedApplied=true
+            end
+            if hum.WalkSpeed~=config.speed then hum.WalkSpeed=config.speed end
+        elseif speedApplied and speedHumanoid and speedHumanoid.Parent then
+            speedHumanoid.WalkSpeed=speedOriginal
+            speedApplied=false
+        end
+
+        -- Jump
+        if config.jumpOn then
+            if not jumpApplied or speedHumanoid~=hum then
+                if jumpApplied and speedHumanoid and speedHumanoid.Parent then
+                    speedHumanoid.JumpPower=jumpOriginal
+                    speedHumanoid.UseJumpPower=jumpModeOriginal
+                end
+                if not speedHumanoid then speedHumanoid=hum end
+                jumpOriginal=hum.JumpPower
+                jumpModeOriginal=hum.UseJumpPower
+                jumpApplied=true
+            end
+            hum.UseJumpPower=true
+            if hum.JumpPower~=config.jump then hum.JumpPower=config.jump end
+        elseif jumpApplied and speedHumanoid and speedHumanoid.Parent then
+            speedHumanoid.JumpPower=jumpOriginal
+            speedHumanoid.UseJumpPower=jumpModeOriginal
+            jumpApplied=false
+        end
+
+        -- Gun outline
+        if config.gunOutline then
+            local gun=droppedGun()
+            if gun and gun.Parent then
+                if not gunAdornment or not gunAdornment.Parent or gunAdornment.Adornee~=gun then
+                    if gunAdornment then gunAdornment:Destroy() end
+                    gunAdornment=Instance.new("SelectionBox")
+                    gunAdornment.Name="SebbiesGunOutline"
+                    gunAdornment.Adornee=gun
+                    gunAdornment.Color3=Color3.fromRGB(255,200,60)
+                    gunAdornment.LineThickness=0.05
+                    gunAdornment.SurfaceTransparency=1
+                    gunAdornment.Parent=overlays
+                end
+            elseif gunAdornment then
+                gunAdornment:Destroy();gunAdornment=nil
+            end
+        elseif gunAdornment then
+            gunAdornment:Destroy();gunAdornment=nil
+        end
+
+        -- Farm
+        if config.farm and not fly then
+            pcall(updateFarm,dt,root,hum)
+        end
+
+        -- Fly (simple BodyVelocity style using existing motion if available, else direct)
+        if fly then
+            local cam=workspace.CurrentCamera
+            if cam then
+                local look=cam.CFrame.LookVector
+                local right=cam.CFrame.RightVector
+                local move=Vector3.zero
+                if Input:IsKeyDown(Enum.KeyCode.W) then move=move+look end
+                if Input:IsKeyDown(Enum.KeyCode.S) then move=move-look end
+                if Input:IsKeyDown(Enum.KeyCode.A) then move=move-right end
+                if Input:IsKeyDown(Enum.KeyCode.D) then move=move+right end
+                if Input:IsKeyDown(Enum.KeyCode.Space) or Input:IsKeyDown(Enum.KeyCode.E) then move=move+Vector3.new(0,1,0) end
+                if Input:IsKeyDown(Enum.KeyCode.Q) then move=move+Vector3.new(0,-1,0) end
+                if move.Magnitude>0 then
+                    move=move.Unit*config.flySpeed
+                end
+                root.AssemblyLinearVelocity=move
+                root.AssemblyAngularVelocity=Vector3.zero
+                if hum then hum.PlatformStand=true end
+            end
+        elseif hum.PlatformStand and not (motion and motion.mode=="farm") then
+            hum.PlatformStand=false
+        end
     end)
     local function nearestCoin(root)
         if me:GetAttribute("SebbiesFloorRoutesEnabled")==true and me:GetAttribute("SebbiesTrainingParticipant")==true
@@ -1750,31 +1837,24 @@ canShowOutline=function(player)
     return false
 end
 local function tint(player)
-    -- BLUE = no team / neutral / lobby
-    -- GREEN = my team / friendly
-    -- RED   = enemy / other team
-    if not player or player==me then return neutral end
-    if inLobby() then return neutral end
+    -- White for everyone by default.
+    -- Green = teammate, Blue = sheriff, Red = murderer.
+    if not player or player==me then return white end
+    if inLobby() then return white end
+
+    local theirRole=resolveRole(player)
+    if theirRole=="murderer" then return red end
+    if theirRole=="sheriff" then return sheriffBlue end
 
     local mine,theirs=resolveTeam(me),resolveTeam(player)
-    if mine and theirs then
-        return mine==theirs and green or red
-    end
+    if mine and theirs and mine==theirs then return green end
+
     pcall(refreshVisualTeams)
-    if visualCache[player]=="enemy" then return red end
     if visualCache[player]=="friendly" then return green end
 
-    local myRole=resolveRole(me)
-    local theirRole=resolveRole(player)
-    if theirRole=="murderer" then return myRole=="murderer" and green or red end
-    if theirRole=="sheriff" then return myRole=="murderer" and red or neutral end
-    if theirRole=="innocent" then return green end
-    if myRole=="murderer" and theirRole then return theirRole=="murderer" and green or red end
-
     local relation=teamRelation(me,player)
-    if relation=="enemy" then return red end
     if relation=="friendly" then return green end
-    return neutral
+    return white
 end
 local function clearCharacterOutline(record)
     if record.characterOutline then
@@ -2019,12 +2099,11 @@ local function syncDisplay()
                 local root=character:FindFirstChild("HumanoidRootPart")
                 if root and not root:IsA("BasePart") then root=nil end
                 if showHitboxOutline then
-                    -- Outline for everyone (blue/green/red). Expand hitbox only on enemies.
-                    if expansionEnabled and root and canExpandRoot(root) and canShowOutline(player) then
+                    syncCharacterOutline(record,character,color)
+                    if expansionEnabled and root and canExpandRoot(root) then
                         syncHitbox(record,root,color)
                     else
                         clearHitbox(record)
-                        syncCharacterOutline(record,character,color)
                     end
                 else
                     clearHitbox(record)
@@ -2064,7 +2143,10 @@ _G.SebbiesPlayerDisplayCleanup=cleanup
 panel.AncestryChanged:Connect(function() if not panel:IsDescendantOf(game) then cleanup() end end)
 updateToggles()
 task.spawn(function()
-    while active and panel:IsDescendantOf(game) do pcall(syncDisplay);task.wait(0.3) end
+    while active and panel:IsDescendantOf(game) do
+        pcall(syncDisplay)
+        task.wait(1.2)
+    end
     cleanup()
 end)
 
