@@ -175,8 +175,9 @@ local function refreshRoundStatus()
         for _,label in ipairs(gui:GetDescendants()) do
             if (label:IsA("TextLabel") or label:IsA("TextButton")) and visibleLabel(label,gui) then
                 local msg=label.Text:lower():gsub("<[^>]*>","")
-                if msg:find("waiting for your turn",1,true) or msg:find("intermission",1,true)
-                    or msg:find("loading map",1,true) or msg:find("round over",1,true) then
+                if msg:find("waiting for your turn",1,true) or msg:find("waiting",1,true)
+                    or msg:find("intermission",1,true) or msg:find("loading map",1,true)
+                    or msg:find("round over",1,true) or msg:find("vote for",1,true) then
                     lobby=true;break
                 end
             end
@@ -1172,7 +1173,7 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
-    -- Autofarm / Round Farm controls (V7.3)
+    -- Autofarm / Round Farm controls (V7.4)
     section("AUTO FARM")
     -- Farm mode selector
     local modeCard=add("Frame",{BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
@@ -1421,7 +1422,7 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V7.3: speed, jump, fly, and farm heartbeat
+    -- V7.4: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
         local char,root,hum=localCharacter()
         if not root or not hum or hum.Health<=0 then
@@ -1513,6 +1514,22 @@ do
             end
         end
         if config.farm and not fly then
+            local waitingText=false
+            pcall(function()
+                local gui=game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
+                if gui then
+                    for _,lbl in ipairs(gui:GetDescendants()) do
+                        if lbl:IsA("TextLabel") and lbl.Text and lbl.Text:lower():find("waiting") then
+                            waitingText=true;break
+                        end
+                    end
+                end
+            end)
+            if waitingText or inLobby() then
+                if motion and motion.mode=="farm" then releaseMotion() end
+                if hum then hum.PlatformStand=false end
+                return
+            end
             local coinExists=false
             pcall(function()
                 for _,obj in ipairs(workspace:GetDescendants()) do
@@ -1521,14 +1538,13 @@ do
                     end
                 end
             end)
-            if coinExists and not inLobby() then
+            if coinExists then
                 pcall(updateFarm,dt,root,hum)
                 for _,part in ipairs(char:GetDescendants()) do
                     if part:IsA("BasePart") then part.CanCollide=false end
                 end
                 if hum then hum.PlatformStand=true end
             else
-                -- Stay armed but don't move until coins appear
                 if motion and motion.mode=="farm" then releaseMotion() end
             end
         end
@@ -1794,7 +1810,7 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            -- V7.3: restored basic coin selection loop
+            -- V7.4: restored basic coin selection loop
             if config.farm and not fly then
                 local char,root,hum=localCharacter()
                 if root and hum and hum.Health>0 and not moveTarget then
@@ -1837,7 +1853,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V7.3"
+        subtitle.Text="CONTROL CENTER  /  V7.4"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1853,7 +1869,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V7.3",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V7.4",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -2097,7 +2113,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V7.3" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V7.4" end
         filterControls()
     end
     for index=1,#navTitles do
@@ -2307,9 +2323,10 @@ local function syncHitbox(record,root,color)
     record.hitboxPart.Transparency=trans
     record.hitboxPart.Color=color
     if record.hitboxHL then
-        record.hitboxHL.FillTransparency=trans
+        record.hitboxHL.FillTransparency=math.clamp(trans,0.3,0.7)
         record.hitboxHL.FillColor=color
-        record.hitboxHL.OutlineColor=color
+        record.hitboxHL.OutlineColor=Color3.fromRGB(255,255,255)
+        record.hitboxHL.OutlineTransparency=0
     end
 end
 -- Keep hitbox glued to the player
@@ -2537,7 +2554,7 @@ task.spawn(function()
         if showHitboxOutline or showNames or expansionEnabled or config.gunOutline then
             pcall(syncDisplay)
         end
-        task.wait(1.5)
+        task.wait(0.8)
     end
     cleanup()
 end)
