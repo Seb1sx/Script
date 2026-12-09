@@ -1172,7 +1172,7 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
-    -- Autofarm / Round Farm controls (V6.9)
+    -- Autofarm / Round Farm controls (V7.0)
     section("AUTO FARM")
     -- Farm mode selector
     local modeCard=add("Frame",{BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
@@ -1423,7 +1423,7 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V6.9: speed, jump, fly, and farm heartbeat
+    -- V7.0: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
         local char,root,hum=localCharacter()
         if not root or not hum or hum.Health<=0 then
@@ -1496,6 +1496,22 @@ do
             config.farm=false
             stopMovement()
             say("Round ended — farm stopped")
+        end
+        if config.farm then
+            local coinCount=0
+            pcall(function()
+                for _,obj in ipairs(workspace:GetDescendants()) do
+                    if obj:IsA("BasePart") and obj.Name:lower():find("coin") and obj.Transparency<1 then
+                        coinCount=coinCount+1
+                        if coinCount>0 then break end
+                    end
+                end
+            end)
+            if coinCount==0 then
+                config.farm=false
+                stopMovement()
+                say("No coins — farm stopped")
+            end
         end
         if config.farm and not fly then
             pcall(updateFarm,dt,root,hum)
@@ -1736,12 +1752,13 @@ do
         -- Stay under the map while tracking / collecting
         local coinPos = target and target.Position or root.Position
         local horizontalDist = (Vector3.new(coinPos.X,0,coinPos.Z) - Vector3.new(root.Position.X,0,root.Position.Z)).Magnitude
-        -- Stay at coin height so we can actually reach it
-        local goalY = coinPos.Y
+        -- Under the floor while far, rise just above the coin when close
+        local underY = coinPos.Y - 12
+        local goalY = horizontalDist > 8 and underY or (coinPos.Y + 1)
         local yDiff = goalY - root.Position.Y
-        desired = Vector3.new(desired.X, math.clamp(yDiff * 4, -config.farmSpeed, config.farmSpeed), desired.Z)
+        desired = Vector3.new(desired.X, math.clamp(yDiff * 5, -config.farmSpeed, config.farmSpeed), desired.Z)
         driveMotion(m,desired,dt,nil,goalY)
-        if horizontalDist < 4 and math.abs(root.Position.Y - coinPos.Y) < 5 then
+        if horizontalDist < 3 and math.abs(root.Position.Y - coinPos.Y) < 4 then
             visitedCoins[target] = os.clock()
             moveTarget = nil
             farmArrival = nil
@@ -1767,7 +1784,7 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            -- V6.9: restored basic coin selection loop
+            -- V7.0: restored basic coin selection loop
             if config.farm and not fly then
                 local char,root,hum=localCharacter()
                 if root and hum and hum.Health>0 and not moveTarget then
@@ -1810,7 +1827,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V6.9"
+        subtitle.Text="CONTROL CENTER  /  V7.0"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1826,7 +1843,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V6.9",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V7.0",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1976,6 +1993,39 @@ do
         end
     end)
 
+    -- Player Display toggles (in the dashboard so they actually work)
+    local outlineCard=add("Frame",{Name="SebbiesOutlineCard",BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
+        Position=UDim2.new(0,0,0,60),Size=UDim2.new(1,0,0,50),Visible=false},body);round(outlineCard,8)
+    add("TextLabel",{Text="Player Outline",TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=13,
+        TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
+        Position=UDim2.new(0,12,0,0),Size=UDim2.new(1,-90,1,0)},outlineCard)
+    local outlineBtn=add("TextButton",{Text="OFF",TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=12,
+        BackgroundColor3=base,BorderSizePixel=0,Position=UDim2.new(1,-72,0,11),Size=UDim2.new(0,60,0,28)},outlineCard)
+    round(outlineBtn,7)
+    outlineBtn.MouseButton1Click:Connect(function()
+        showHitboxOutline=not showHitboxOutline
+        outlineBtn.Text=showHitboxOutline and "ON" or "OFF"
+        outlineBtn.BackgroundColor3=showHitboxOutline and accent or base
+        pcall(syncDisplay)
+        pcall(savePreferences)
+    end)
+
+    local namesCard=add("Frame",{Name="SebbiesNamesCard",BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
+        Position=UDim2.new(0,0,0,120),Size=UDim2.new(1,0,0,50),Visible=false},body);round(namesCard,8)
+    add("TextLabel",{Text="Player Names",TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=13,
+        TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
+        Position=UDim2.new(0,12,0,0),Size=UDim2.new(1,-90,1,0)},namesCard)
+    local namesBtn=add("TextButton",{Text="OFF",TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=12,
+        BackgroundColor3=base,BorderSizePixel=0,Position=UDim2.new(1,-72,0,11),Size=UDim2.new(0,60,0,28)},namesCard)
+    round(namesBtn,7)
+    namesBtn.MouseButton1Click:Connect(function()
+        showNames=not showNames
+        namesBtn.Text=showNames and "ON" or "OFF"
+        namesBtn.BackgroundColor3=showNames and accent or base
+        pcall(syncDisplay)
+        pcall(savePreferences)
+    end)
+
     local expansionSwitch=add("TextButton",{
         Name="SebbiesExpansionSwitch",Text="Hitbox: OFF",TextColor3=ink,
         Font=Enum.Font.GothamBold,TextSize=14,BackgroundColor3=base,BorderSizePixel=0,
@@ -2004,6 +2054,8 @@ do
         expansionSwitch.Visible=index==3
         sizeCard.Visible=index==3
         transCard.Visible=index==3
+        outlineCard.Visible=index==4
+        namesCard.Visible=index==4
         pageTitle.Text=navTitles[index]
         pageCaption.Text=descriptions[index]
         for i,b in pairs(navButtons) do
@@ -2034,7 +2086,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.9" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V7.0" end
         filterControls()
     end
     for index=1,#navTitles do
