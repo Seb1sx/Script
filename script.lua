@@ -1172,7 +1172,7 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
-    -- Autofarm / Round Farm controls (V6.6)
+    -- Autofarm / Round Farm controls (V6.7)
     section("AUTO FARM")
     toggle("Coin Farm","farm",function(on)
         if on then
@@ -1363,7 +1363,7 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V6.6: speed, jump, fly, and farm heartbeat
+    -- V6.7: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
         local char,root,hum=localCharacter()
         if not root or not hum or hum.Health<=0 then
@@ -1417,6 +1417,7 @@ do
                     if gunAdornment then gunAdornment:Destroy() end
                     gunAdornment=Instance.new("SelectionBox")
                     gunAdornment.Name="SebbiesGunOutline"
+                    pcall(function() gunAdornment.AlwaysOnTop=true end)
                     gunAdornment.Adornee=gun
                     gunAdornment.Color3=Color3.fromRGB(255,200,60)
                     gunAdornment.LineThickness=0.05
@@ -1663,16 +1664,14 @@ do
         local speed=math.min(config.farmSpeed,50,math.sqrt(2*45*distance),distance*5)
         local desired=distance>0.35 and delta.Unit*speed or Vector3.zero
         -- Stay under the map while tracking / collecting
-        local underY = -18
         local coinPos = target and target.Position or root.Position
         local horizontalDist = (Vector3.new(coinPos.X,0,coinPos.Z) - Vector3.new(root.Position.X,0,root.Position.Z)).Magnitude
-        -- Stay under while far; rise all the way to the coin when close
-        local goalY = horizontalDist > 12 and underY or (coinPos.Y - 1.5)
+        -- Stay at coin height so we can actually reach it
+        local goalY = coinPos.Y
         local yDiff = goalY - root.Position.Y
-        desired = Vector3.new(desired.X, math.clamp(yDiff * 6, -config.farmSpeed*1.2, config.farmSpeed*1.2), desired.Z)
+        desired = Vector3.new(desired.X, math.clamp(yDiff * 4, -config.farmSpeed, config.farmSpeed), desired.Z)
         driveMotion(m,desired,dt,nil,goalY)
-        -- If we are basically under the coin and close vertically, mark it visited so we move on
-        if horizontalDist < 3 and math.abs(root.Position.Y - coinPos.Y) < 4 then
+        if horizontalDist < 4 and math.abs(root.Position.Y - coinPos.Y) < 5 then
             visitedCoins[target] = os.clock()
             moveTarget = nil
             farmArrival = nil
@@ -1698,7 +1697,7 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            -- V6.6: restored basic coin selection loop
+            -- V6.7: restored basic coin selection loop
             if config.farm and not fly then
                 local char,root,hum=localCharacter()
                 if root and hum and hum.Health>0 and not moveTarget then
@@ -1741,7 +1740,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V6.6"
+        subtitle.Text="CONTROL CENTER  /  V6.7"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1757,7 +1756,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V6.6",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V6.7",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1965,7 +1964,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.6" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.7" end
         filterControls()
     end
     for index=1,#navTitles do
@@ -2097,6 +2096,8 @@ local function clearCharacterOutline(record)
     end
 end
 local function clearHitbox(record)
+    if record.hitboxConn then record.hitboxConn:Disconnect() end
+    record.hitboxConn=nil
     if record.hitboxPart then record.hitboxPart:Destroy() end
     record.hitboxPart=nil
     if record.hitboxHL then record.hitboxHL:Destroy() end
@@ -2173,6 +2174,17 @@ local function syncHitbox(record,root,color)
         record.hitboxHL.FillColor=color
         record.hitboxHL.OutlineColor=color
     end
+end
+-- Keep hitbox glued to the player
+if not record.hitboxConn then
+    record.hitboxConn=game:GetService("RunService").Heartbeat:Connect(function()
+        if record.hitboxPart and record.hitboxPart.Parent and root and root.Parent then
+            record.hitboxPart.CFrame=root.CFrame
+        else
+            if record.hitboxConn then record.hitboxConn:Disconnect() end
+            record.hitboxConn=nil
+        end
+    end)
 end
 local function isFullyInvisible(character)
     local head=character and character:FindFirstChild("Head")
