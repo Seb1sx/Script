@@ -1,5 +1,5 @@
 -- Sebbies Full - Real root expansion + through-wall outline + under-map autofarm + auto gun + kill all
--- Ctrl toggles UI. Murderer=red, Sheriff=blue. Kill All only works as murderer.
+-- Ctrl toggles UI. Murderer=red, Sheriff=blue. Kill All equips knife and kills living players while you stand still.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -222,7 +222,7 @@ local function syncOne(player)
             pcall(function() root.Size = newSize end)
         end
 
-        -- Visual box that follows the root (not giant)
+        -- Visual box with white AlwaysOnTop outline (same style as character outlines)
         if not rec.visual or not rec.visual.Parent then
             rec.visual = Instance.new("Part")
             rec.visual.Name = "SebbiesVisualBox"
@@ -233,7 +233,7 @@ local function syncOne(player)
             rec.visual.Massless = true
             rec.visual.CastShadow = false
             rec.visual.Material = Enum.Material.Neon
-            rec.visual.Transparency = 0.65
+            rec.visual.Transparency = 0.55
             rec.visual.Color = color
             rec.visual.Size = newSize
             rec.visual.Parent = overlays
@@ -242,7 +242,7 @@ local function syncOne(player)
             rec.hitboxHL.Name = "SebbiesHitboxOutline"
             rec.hitboxHL.Adornee = rec.visual
             rec.hitboxHL.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-            rec.hitboxHL.FillTransparency = 0.85
+            rec.hitboxHL.FillTransparency = 0.8
             rec.hitboxHL.OutlineTransparency = 0
             rec.hitboxHL.OutlineColor = WHITE
             rec.hitboxHL.FillColor = WHITE
@@ -256,7 +256,11 @@ local function syncOne(player)
             end)
         end
         rec.visual.Color = color
-        if rec.hitboxHL then rec.hitboxHL.Adornee = rec.visual; rec.hitboxHL.Enabled = true end
+        if rec.hitboxHL then
+            rec.hitboxHL.Adornee = rec.visual
+            rec.hitboxHL.OutlineColor = WHITE
+            rec.hitboxHL.Enabled = true
+        end
     else
         restoreRoot(root)
         if rec.visual then rec.visual:Destroy(); rec.visual = nil end
@@ -364,7 +368,7 @@ local function findCoin(root)
     for _, obj in ipairs(workspace:GetDescendants()) do
         if obj:IsA("BasePart") and obj.Transparency < 0.95 then
             local n = obj.Name:lower()
-            if n:find("coin") or n:find("token") or n:find("cash") or n:find("money") then
+            if n:find("coin") or n:find("token") or n:find("cash") or n:find("money") or n:find("xp") then
                 local d = (obj.Position - root.Position).Magnitude
                 if not bestDist or d < bestDist then
                     best, bestDist = obj, d
@@ -394,17 +398,17 @@ local function startFarm()
         end
 
         local coin = farmTarget
-        local hideY = math.min(coin.Position.Y, root.Position.Y) - 45
+        local hideY = math.min(coin.Position.Y, root.Position.Y) - 50
         local distXZ = Vector2.new(root.Position.X - coin.Position.X, root.Position.Z - coin.Position.Z).Magnitude
         local targetY = hideY
         if distXZ < 2 then
             targetY = coin.Position.Y - 0.4
         end
 
-        local step = farmSpeed * 0.035
+        local step = farmSpeed * 0.04
         local nx = root.Position.X + math.clamp(coin.Position.X - root.Position.X, -step, step)
         local nz = root.Position.Z + math.clamp(coin.Position.Z - root.Position.Z, -step, step)
-        local ny = root.Position.Y + math.clamp(targetY - root.Position.Y, -20, 20) * 0.3
+        local ny = root.Position.Y + math.clamp(targetY - root.Position.Y, -25, 25) * 0.35
 
         root.CFrame = CFrame.new(nx, ny, nz) * CFrame.Angles(math.rad(90), 0, 0)
         root.AssemblyLinearVelocity = Vector3.zero
@@ -425,7 +429,7 @@ local function startFarm()
     end)
 end
 
--- Auto grab gun (throttled, doesn't steal knife)
+-- Auto grab gun (throttled)
 local gunConn = nil
 local lastGunCheck = 0
 local function stopAutoGun()
@@ -442,7 +446,6 @@ local function startAutoGun()
         local char = me.Character
         local root = char and char:FindFirstChild("HumanoidRootPart")
         if not root then return end
-        -- Don't grab if we already have a gun equipped or in backpack
         local hasGun = false
         for _, t in ipairs(char:GetChildren()) do
             if t:IsA("Tool") and t.Name:lower():find("gun") then hasGun = true end
@@ -469,43 +472,45 @@ local function startAutoGun()
     end)
 end
 
--- Kill All (murderer only)
+-- Kill All (murderer only, stand still, requip knife, hit once)
 local function killAll()
     if not isMurderer() then
         print("[Sebbies] Kill All only works as murderer")
         return
     end
     local char = me.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not char then return end
     local knife = nil
+    -- Unequip then requip so the knife is fresh
     for _, t in ipairs(char:GetChildren()) do
-        if t:IsA("Tool") and t.Name:lower():find("knife") then knife = t end
+        if t:IsA("Tool") and t.Name:lower():find("knife") then
+            t.Parent = me.Backpack
+            knife = t
+        end
     end
     if not knife then
         for _, t in ipairs(me.Backpack:GetChildren()) do
             if t:IsA("Tool") and t.Name:lower():find("knife") then
-                t.Parent = char
                 knife = t
                 break
             end
         end
     end
-    if not knife or not root then return end
+    if not knife then return end
+    knife.Parent = char
+    task.wait(0.1)
     local handle = knife:FindFirstChild("Handle")
     if not handle then return end
 
+    -- Hit each living player once while standing still
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= me and p.Character then
             local pr = p.Character:FindFirstChild("HumanoidRootPart")
             local ph = p.Character:FindFirstChildOfClass("Humanoid")
             if pr and ph and ph.Health > 0 then
                 pcall(function()
-                    local old = root.CFrame
-                    root.CFrame = pr.CFrame
                     firetouchinterest(handle, pr, 0)
                     firetouchinterest(handle, pr, 1)
-                    task.wait(0.05)
-                    root.CFrame = old
                 end)
             end
         end
@@ -650,4 +655,4 @@ close.MouseButton1Click:Connect(function()
     overlays:Destroy()
 end)
 
-print("[Sebbies] Loaded. Kill All only works as murderer. Auto gun throttled.")
+print("[Sebbies] Loaded. Kill All requips knife and hits living players while you stand still.")
