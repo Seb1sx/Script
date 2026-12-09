@@ -1172,7 +1172,7 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
-    -- Autofarm / Round Farm controls (V7.0)
+    -- Autofarm / Round Farm controls (V7.1)
     section("AUTO FARM")
     -- Farm mode selector
     local modeCard=add("Frame",{BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
@@ -1224,9 +1224,7 @@ do
                 end
             end)
             if inLobby() or waiting or not hasCoins then
-                config.farm=false
-                say("Wait for coins to spawn")
-                return
+                say("Farm armed — will start when coins appear")
             end
             config.gun=false;config.returnLobby=false
             say("Coin farm enabled")
@@ -1423,7 +1421,7 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V7.0: speed, jump, fly, and farm heartbeat
+    -- V7.1: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
         local char,root,hum=localCharacter()
         if not root or not hum or hum.Health<=0 then
@@ -1784,7 +1782,7 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            -- V7.0: restored basic coin selection loop
+            -- V7.1: restored basic coin selection loop
             if config.farm and not fly then
                 local char,root,hum=localCharacter()
                 if root and hum and hum.Health>0 and not moveTarget then
@@ -1827,7 +1825,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V7.0"
+        subtitle.Text="CONTROL CENTER  /  V7.1"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1843,7 +1841,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V7.0",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V7.1",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1852,7 +1850,7 @@ do
     add("TextLabel",{Text="WORKSPACE",TextColor3=muted,Font=Enum.Font.GothamBold,TextSize=10,
         TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
         Position=UDim2.new(0,12,0,10),Size=UDim2.new(1,-24,0,20)},rail)
-    local body=add("Frame",{Name="SebbiesDashboardContent",BackgroundTransparency=1,
+    local body=add("Frame",{Name="SebbiesDashboardContent",BackgroundTransparency=1,ZIndex=5,
         Position=UDim2.new(0,182,0,78),Size=UDim2.new(0,474,0,408)},panel)
     local pageTitle=add("TextLabel",{Text="",TextColor3=ink,TextSize=23,Font=Enum.Font.GothamBold,
         TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
@@ -2000,7 +1998,7 @@ do
         TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
         Position=UDim2.new(0,12,0,0),Size=UDim2.new(1,-90,1,0)},outlineCard)
     local outlineBtn=add("TextButton",{Text="OFF",TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=12,
-        BackgroundColor3=base,BorderSizePixel=0,Position=UDim2.new(1,-72,0,11),Size=UDim2.new(0,60,0,28)},outlineCard)
+        BackgroundColor3=base,BorderSizePixel=0,Active=true,Position=UDim2.new(1,-72,0,11),Size=UDim2.new(0,60,0,28)},outlineCard)
     round(outlineBtn,7)
     outlineBtn.MouseButton1Click:Connect(function()
         showHitboxOutline=not showHitboxOutline
@@ -2016,7 +2014,7 @@ do
         TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
         Position=UDim2.new(0,12,0,0),Size=UDim2.new(1,-90,1,0)},namesCard)
     local namesBtn=add("TextButton",{Text="OFF",TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=12,
-        BackgroundColor3=base,BorderSizePixel=0,Position=UDim2.new(1,-72,0,11),Size=UDim2.new(0,60,0,28)},namesCard)
+        BackgroundColor3=base,BorderSizePixel=0,Active=true,Position=UDim2.new(1,-72,0,11),Size=UDim2.new(0,60,0,28)},namesCard)
     round(namesBtn,7)
     namesBtn.MouseButton1Click:Connect(function()
         showNames=not showNames
@@ -2056,6 +2054,7 @@ do
         transCard.Visible=index==3
         outlineCard.Visible=index==4
         namesCard.Visible=index==4
+        if page then page.Visible=false end
         pageTitle.Text=navTitles[index]
         pageCaption.Text=descriptions[index]
         for i,b in pairs(navButtons) do
@@ -2086,7 +2085,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V7.0" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V7.1" end
         filterControls()
     end
     for index=1,#navTitles do
