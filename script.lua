@@ -1168,10 +1168,15 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
-    -- Autofarm / Round Farm controls (V6.2)
+    -- Autofarm / Round Farm controls (V6.3)
     section("AUTO FARM")
     toggle("Coin Farm","farm",function(on)
         if on then
+            if inLobby() then
+                config.farm=false
+                say("Not in a round — farm disabled")
+                return
+            end
             config.gun=false;config.returnLobby=false
             say("Coin farm enabled")
         else
@@ -1184,17 +1189,20 @@ do
                 local params = RaycastParams.new()
                 params.FilterType = Enum.RaycastFilterType.Exclude
                 params.FilterDescendantsInstances = {char}
-                local hit = workspace:Raycast(origin + Vector3.new(0,2,0), Vector3.new(0,200,0), params)
-                if not hit then
-                    hit = workspace:Raycast(origin + Vector3.new(0,50,0), Vector3.new(0,-300,0), params)
-                end
-                if hit then
-                    local stand = hit.Position + Vector3.new(0, 3, 0)
+                -- Raycast downward from high above to find real floor
+                local hit = workspace:Raycast(origin + Vector3.new(0,80,0), Vector3.new(0,-200,0), params)
+                if hit and hit.Position.Y > -10 then
+                    local stand = hit.Position + Vector3.new(0, 3.5, 0)
                     root.CFrame = CFrame.new(stand)
                     root.AssemblyLinearVelocity = Vector3.zero
                     root.AssemblyAngularVelocity = Vector3.zero
                     hum.PlatformStand = false
                     pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+                else
+                    -- Fallback: just stop and let gravity work from a safe height
+                    root.CFrame = CFrame.new(origin.X, math.max(origin.Y + 5, 10), origin.Z)
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    hum.PlatformStand = false
                 end
                 stopMovement()
             end)
@@ -1342,7 +1350,7 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V6.2: speed, jump, fly, and farm heartbeat
+    -- V6.3: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
         local char,root,hum=localCharacter()
         if not root or not hum or hum.Health<=0 then
@@ -1671,7 +1679,7 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            -- V6.2: restored basic coin selection loop
+            -- V6.3: restored basic coin selection loop
             if config.farm and not fly then
                 local char,root,hum=localCharacter()
                 if root and hum and hum.Health>0 and not moveTarget then
@@ -1714,7 +1722,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V6.2"
+        subtitle.Text="CONTROL CENTER  /  V6.3"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1730,7 +1738,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V6.2",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V6.3",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1804,6 +1812,80 @@ do
         local empty=query~="" and matches==0 and not picker.Visible
         if searchEmpty.Visible~=empty then searchEmpty.Visible=empty end
     end
+    -- Hitbox Size (5-25) and Transparency controls for the training page
+    local sizeCard=add("Frame",{Name="SebbiesSizeCard",BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
+        Position=UDim2.new(0,0,0,60),Size=UDim2.new(1,0,0,70),Visible=false},body);round(sizeCard,8)
+    local sizeLabel=add("TextLabel",{Text="Hitbox Size: "..tostring(_G.HeadSize or 10),BackgroundTransparency=1,TextColor3=ink,
+        Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,
+        Position=UDim2.new(0,12,0,8),Size=UDim2.new(1,-24,0,18)},sizeCard)
+    local sizeTrack=add("Frame",{BackgroundColor3=Color3.fromRGB(50,48,64),BorderSizePixel=0,
+        Position=UDim2.new(0,12,0,36),Size=UDim2.new(1,-24,0,16)},sizeCard);round(sizeTrack,8)
+    local sizeFill=add("Frame",{BackgroundColor3=accent,BorderSizePixel=0,Size=UDim2.new(0,0,1,0)},sizeTrack);round(sizeFill,8)
+    local function refreshSize()
+        local v=math.clamp(tonumber(_G.HeadSize) or 10,5,25)
+        _G.HeadSize=v
+        local pct=(v-5)/20
+        sizeFill.Size=UDim2.new(pct,0,1,0)
+        sizeLabel.Text="Hitbox Size: "..tostring(v)
+        pcall(savePreferences)
+    end
+    refreshSize()
+    local sizeDrag=false
+    sizeTrack.InputBegan:Connect(function(i)
+        if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+            sizeDrag=true
+            local rel=math.clamp((i.Position.X-sizeTrack.AbsolutePosition.X)/math.max(1,sizeTrack.AbsoluteSize.X),0,1)
+            _G.HeadSize=math.floor(5+rel*20+0.5)
+            refreshSize()
+        end
+    end)
+    sizeTrack.InputEnded:Connect(function(i)
+        if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then sizeDrag=false end
+    end)
+    game:GetService("UserInputService").InputChanged:Connect(function(i)
+        if sizeDrag and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then
+            local rel=math.clamp((i.Position.X-sizeTrack.AbsolutePosition.X)/math.max(1,sizeTrack.AbsoluteSize.X),0,1)
+            _G.HeadSize=math.floor(5+rel*20+0.5)
+            refreshSize()
+        end
+    end)
+
+    local transCard=add("Frame",{Name="SebbiesTransCard",BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
+        Position=UDim2.new(0,0,0,140),Size=UDim2.new(1,0,0,70),Visible=false},body);round(transCard,8)
+    local transLabel=add("TextLabel",{Text="Transparency: "..tostring(math.floor((_G.SebbiesHitboxTransparency or 0.7)*100)).."%",BackgroundTransparency=1,TextColor3=ink,
+        Font=Enum.Font.GothamBold,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,
+        Position=UDim2.new(0,12,0,8),Size=UDim2.new(1,-24,0,18)},transCard)
+    local transTrack=add("Frame",{BackgroundColor3=Color3.fromRGB(50,48,64),BorderSizePixel=0,
+        Position=UDim2.new(0,12,0,36),Size=UDim2.new(1,-24,0,16)},transCard);round(transTrack,8)
+    local transFill=add("Frame",{BackgroundColor3=accent,BorderSizePixel=0,Size=UDim2.new(0,0,1,0)},transTrack);round(transFill,8)
+    local function refreshTrans()
+        local pct=math.clamp(tonumber(_G.SebbiesHitboxTransparency) or 0.7,0,1)
+        _G.SebbiesHitboxTransparency=pct
+        transFill.Size=UDim2.new(pct,0,1,0)
+        transLabel.Text="Transparency: "..tostring(math.floor(pct*100)).."%"
+        pcall(savePreferences)
+    end
+    refreshTrans()
+    local transDrag=false
+    transTrack.InputBegan:Connect(function(i)
+        if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+            transDrag=true
+            local rel=math.clamp((i.Position.X-transTrack.AbsolutePosition.X)/math.max(1,transTrack.AbsoluteSize.X),0,1)
+            _G.SebbiesHitboxTransparency=rel
+            refreshTrans()
+        end
+    end)
+    transTrack.InputEnded:Connect(function(i)
+        if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then transDrag=false end
+    end)
+    game:GetService("UserInputService").InputChanged:Connect(function(i)
+        if transDrag and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then
+            local rel=math.clamp((i.Position.X-transTrack.AbsolutePosition.X)/math.max(1,transTrack.AbsoluteSize.X),0,1)
+            _G.SebbiesHitboxTransparency=rel
+            refreshTrans()
+        end
+    end)
+
     local expansionSwitch=add("TextButton",{
         Name="SebbiesExpansionSwitch",Text="Hitbox: OFF",TextColor3=ink,
         Font=Enum.Font.GothamBold,TextSize=14,BackgroundColor3=base,BorderSizePixel=0,
@@ -1830,6 +1912,8 @@ do
     local function openDashboard(index)
         navIndex=index
         expansionSwitch.Visible=index==3
+        sizeCard.Visible=index==3
+        transCard.Visible=index==3
         pageTitle.Text=navTitles[index]
         pageCaption.Text=descriptions[index]
         for i,b in pairs(navButtons) do
@@ -1860,7 +1944,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.2" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.3" end
         filterControls()
     end
     for index=1,#navTitles do
@@ -2031,8 +2115,9 @@ local function syncHitbox(record,root,color)
         if record.hitboxBox then record.hitboxBox:Destroy() end
         record.hitboxBox=add("SelectionBox",{
             Name="SebbiesHitboxBox",Adornee=adornee,Color3=color,
-            LineThickness=0.04,SurfaceTransparency=1,Transparency=0
+            LineThickness=0.06,SurfaceTransparency=1,Transparency=0
         },overlays)
+        pcall(function() record.hitboxBox.AlwaysOnTop = true end)
     else
         record.hitboxBox.Color3=color
         record.hitboxBox.Visible=true
@@ -2249,7 +2334,7 @@ updateToggles()
 task.spawn(function()
     while active and panel:IsDescendantOf(game) do
         pcall(syncDisplay)
-        task.wait(2.5)
+        task.wait(4)
     end
     cleanup()
 end)
