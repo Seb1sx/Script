@@ -1,6 +1,6 @@
 --[[
-  MM2 Utilities v4
-  Cleaner UI, better farm, proper spawn checks
+  MM2 Utilities v5
+  Cleaner professional UI, better farm & spawn logic
   CTRL to toggle
 ]]
 
@@ -364,14 +364,14 @@ end
 
 -- UI
 local gui = Instance.new("ScreenGui")
-gui.Name = "MM2UtilV4"
+gui.Name = "MM2UtilV5"
 gui.ResetOnSpawn = false
 gui.Parent = playerGui
 
 local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 380, 0, 520)
-main.Position = UDim2.new(0.5, -190, 0.5, -260)
-main.BackgroundColor3 = Color3.fromRGB(16, 16, 22)
+main.Size = UDim2.new(0, 340, 0, 460)
+main.Position = UDim2.new(0.5, -170, 0.5, -230)
+main.BackgroundColor3 = Color3.fromRGB(14, 14, 20)
 main.BorderSizePixel = 0
 main.Active = true
 main.Draggable = true
@@ -379,73 +379,73 @@ main.ClipsDescendants = true
 main.Parent = gui
 
 local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 14)
+corner.CornerRadius = UDim.new(0, 12)
 corner.Parent = main
 
 local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(100, 70, 180)
-stroke.Thickness = 1.5
+stroke.Color = Color3.fromRGB(80, 60, 140)
+stroke.Thickness = 1
 stroke.Parent = main
 
 local titleBar = Instance.new("Frame")
-titleBar.Size = UDim2.new(1, 0, 0, 42)
-titleBar.BackgroundColor3 = Color3.fromRGB(24, 24, 34)
+titleBar.Size = UDim2.new(1, 0, 0, 38)
+titleBar.BackgroundColor3 = Color3.fromRGB(22, 22, 30)
 titleBar.BorderSizePixel = 0
 titleBar.Parent = main
-Instance.new("UICorner", titleBar).CornerRadius = UDim.new(0, 14)
+Instance.new("UICorner", titleBar).CornerRadius = UDim.new(0, 12)
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -50, 1, 0)
-title.Position = UDim2.new(0, 16, 0, 0)
+title.Size = UDim2.new(1, -40, 1, 0)
+title.Position = UDim2.new(0, 14, 0, 0)
 title.BackgroundTransparency = 1
 title.Text = "MM2 Utilities"
 title.Font = Enum.Font.GothamBold
-title.TextSize = 18
+title.TextSize = 16
 title.TextColor3 = Color3.new(1,1,1)
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = titleBar
 
 local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 28, 0, 28)
-closeBtn.Position = UDim2.new(1, -36, 0.5, -14)
-closeBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 55)
+closeBtn.Size = UDim2.new(0, 24, 0, 24)
+closeBtn.Position = UDim2.new(1, -32, 0.5, -12)
+closeBtn.BackgroundColor3 = Color3.fromRGB(36, 36, 50)
 closeBtn.Text = "X"
 closeBtn.TextColor3 = Color3.new(1,1,1)
 closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 14
+closeBtn.TextSize = 13
 closeBtn.Parent = titleBar
-Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 5)
 
 local content = Instance.new("ScrollingFrame")
-content.Size = UDim2.new(1, -16, 1, -90)
-content.Position = UDim2.new(0, 8, 0, 50)
+content.Size = UDim2.new(1, -12, 1, -78)
+content.Position = UDim2.new(0, 6, 0, 44)
 content.BackgroundTransparency = 1
 content.BorderSizePixel = 0
-content.ScrollBarThickness = 4
+content.ScrollBarThickness = 3
 content.CanvasSize = UDim2.new(0, 0, 0, 0)
 content.AutomaticCanvasSize = Enum.AutomaticSize.Y
 content.Parent = main
 
 local layout = Instance.new("UIListLayout")
-layout.Padding = UDim.new(0, 6)
+layout.Padding = UDim.new(0, 5)
 layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.Parent = content
 
 local pad = Instance.new("UIPadding")
-pad.PaddingTop = UDim.new(0, 4)
-pad.PaddingBottom = UDim.new(0, 8)
-pad.PaddingLeft = UDim.new(0, 4)
-pad.PaddingRight = UDim.new(0, 4)
+pad.PaddingTop = UDim.new(0, 2)
+pad.PaddingBottom = UDim.new(0, 6)
+pad.PaddingLeft = UDim.new(0, 2)
+pad.PaddingRight = UDim.new(0, 2)
 pad.Parent = content
 
 local status = Instance.new("TextLabel")
-status.Size = UDim2.new(1, -16, 0, 22)
-status.Position = UDim2.new(0, 8, 1, -28)
+status.Size = UDim2.new(1, -12, 0, 20)
+status.Position = UDim2.new(0, 6, 1, -26)
 status.BackgroundTransparency = 1
 status.Text = "Ready  |  CTRL = menu"
 status.Font = Enum.Font.Gotham
-status.TextSize = 12
-status.TextColor3 = Color3.fromRGB(150, 150, 170)
+status.TextSize = 11
+status.TextColor3 = Color3.fromRGB(140, 140, 160)
 status.TextXAlignment = Enum.TextXAlignment.Left
 status.Parent = main
 
@@ -459,17 +459,30 @@ local function nextOrder()
 	return order
 end
 
+local function addSection(text)
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -4, 0, 22)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = text
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 12
+	lbl.TextColor3 = Color3.fromRGB(160, 140, 200)
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.LayoutOrder = nextOrder()
+	lbl.Parent = content
+end
+
 local function addButton(text, callback)
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -8, 0, 36)
-	btn.BackgroundColor3 = Color3.fromRGB(32, 32, 44)
+	btn.Size = UDim2.new(1, -4, 0, 34)
+	btn.BackgroundColor3 = Color3.fromRGB(28, 28, 40)
 	btn.Text = text
 	btn.TextColor3 = Color3.new(1,1,1)
 	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 14
+	btn.TextSize = 13
 	btn.LayoutOrder = nextOrder()
 	btn.Parent = content
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
 	btn.MouseButton1Click:Connect(function()
 		pcall(callback, btn)
 		updateStatusLabel()
@@ -482,7 +495,7 @@ local function addToggle(label, key)
 	btn = addButton(label .. "  OFF", function()
 		config[key] = not config[key]
 		btn.Text = label .. (config[key] and "  ON" or "  OFF")
-		btn.BackgroundColor3 = config[key] and Color3.fromRGB(90, 55, 160) or Color3.fromRGB(32, 32, 44)
+		btn.BackgroundColor3 = config[key] and Color3.fromRGB(75, 50, 140) or Color3.fromRGB(28, 28, 40)
 		if key == "hitbox" then applyHitbox(config.hitbox) end
 		if key == "esp" and not config.esp then
 			for p in pairs(records) do clearESP(p) end
@@ -500,40 +513,40 @@ end
 
 local function addSlider(label, key, minV, maxV, step)
 	local frame = Instance.new("Frame")
-	frame.Size = UDim2.new(1, -8, 0, 48)
+	frame.Size = UDim2.new(1, -4, 0, 44)
 	frame.BackgroundTransparency = 1
 	frame.LayoutOrder = nextOrder()
 	frame.Parent = content
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, 0, 0, 18)
+	lbl.Size = UDim2.new(1, 0, 0, 16)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = label .. ": " .. tostring(config[key])
 	lbl.Font = Enum.Font.Gotham
-	lbl.TextSize = 13
-	lbl.TextColor3 = Color3.fromRGB(180, 180, 200)
+	lbl.TextSize = 12
+	lbl.TextColor3 = Color3.fromRGB(170, 170, 190)
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.Parent = frame
 
 	local minus = Instance.new("TextButton")
-	minus.Size = UDim2.new(0, 28, 0, 24)
-	minus.Position = UDim2.new(0, 0, 0, 22)
-	minus.BackgroundColor3 = Color3.fromRGB(42, 42, 58)
+	minus.Size = UDim2.new(0, 26, 0, 22)
+	minus.Position = UDim2.new(0, 0, 0, 20)
+	minus.BackgroundColor3 = Color3.fromRGB(38, 38, 52)
 	minus.Text = "-"
 	minus.TextColor3 = Color3.new(1,1,1)
 	minus.Font = Enum.Font.GothamBold
 	minus.Parent = frame
-	Instance.new("UICorner", minus).CornerRadius = UDim.new(0, 6)
+	Instance.new("UICorner", minus).CornerRadius = UDim.new(0, 5)
 
 	local plus = Instance.new("TextButton")
-	plus.Size = UDim2.new(0, 28, 0, 24)
-	plus.Position = UDim2.new(1, -28, 0, 22)
-	plus.BackgroundColor3 = Color3.fromRGB(42, 42, 58)
+	plus.Size = UDim2.new(0, 26, 0, 22)
+	plus.Position = UDim2.new(1, -26, 0, 20)
+	plus.BackgroundColor3 = Color3.fromRGB(38, 38, 52)
 	plus.Text = "+"
 	plus.TextColor3 = Color3.new(1,1,1)
 	plus.Font = Enum.Font.GothamBold
 	plus.Parent = frame
-	Instance.new("UICorner", plus).CornerRadius = UDim.new(0, 6)
+	Instance.new("UICorner", plus).CornerRadius = UDim.new(0, 5)
 
 	local function refresh()
 		lbl.Text = label .. ": " .. tostring(config[key])
@@ -549,21 +562,26 @@ local function addSlider(label, key, minV, maxV, step)
 	end)
 end
 
+addSection("TELEPORT")
 addButton("TP Lobby", tpLobby)
 addButton("TP Map", tpMap)
+
+addSection("FARM")
 addToggle("Coin Farm", "farm")
+addSlider("Farm Speed", "farmSpeed", 8, 32, 1)
+addSlider("Under Offset", "underY", -60, -8, 4)
+addSlider("Bag Max", "bagMax", 20, 60, 5)
+
+addSection("PLAYER")
 addToggle("ESP", "esp")
 addToggle("Hitbox Expander", "hitbox")
 addToggle("WalkSpeed", "speedOn")
 addToggle("JumpPower", "jumpOn")
-
-addSlider("Farm Speed", "farmSpeed", 8, 32, 1)
-addSlider("Under Offset", "underY", -60, -8, 4)
 addSlider("Hitbox Size", "hitboxSize", 4, 22, 1)
 addSlider("Walk Speed", "speed", 16, 45, 1)
 addSlider("Jump Power", "jump", 50, 130, 5)
-addSlider("Bag Max", "bagMax", 20, 60, 5)
 
+addSection("MISC")
 addButton("Rejoin", function()
 	TeleportService:Teleport(game.PlaceId, me)
 end)
@@ -619,5 +637,5 @@ UIS.InputBegan:Connect(function(input, gpe)
 	end
 end)
 
-setStatus("MM2 Utilities v4 loaded  |  CTRL toggles menu")
-print("MM2 Utilities v4 loaded")
+setStatus("MM2 Utilities v5 loaded  |  CTRL toggles menu")
+print("MM2 Utilities v5 loaded")
