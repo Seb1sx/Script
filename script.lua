@@ -498,7 +498,7 @@ local function savePreferences()
         if ok then lastSaved = data end
     end
 end
-local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "Sebbies Hitbox V5.9" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 244 , 241 , 250 ) local muted = Color3 . fromRGB ( 171 , 168 , 186 ) local accent = Color3 . fromRGB ( 106 , 76 , 187 ) 
+local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "Sebbies Hitbox V5.9" end panel.Visible=false panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 244 , 241 , 250 ) local muted = Color3 . fromRGB ( 171 , 168 , 186 ) local accent = Color3 . fromRGB ( 106 , 76 , 187 ) 
 panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new ( 0.5 , - 185 , 0.5 , - 177 ) for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\073\109\097\103\101\076\097\098\101\108" ) then v . Position = UDim2 . new ( 0 , 14 , 0 , 14 ) v . Size = UDim2 . new ( 0 , 43 , 0 , 43 ) installSebbiesLogo(v) end end if titleLabel then titleLabel . TextScaled = false titleLabel . TextSize = 22 titleLabel . Font = Enum . Font . GothamBold titleLabel . TextColor3 = ink titleLabel . TextXAlignment = Enum . TextXAlignment . Left titleLabel . Position = UDim2 . new ( 0 , 68 , 0 , 12 ) titleLabel . Size = UDim2 . new ( 1 , - 120 , 0 , 29 ) end if originalButton then originalButton . Position = UDim2 . new ( 0 , 15 , 0 , 88 ) originalButton . Size = UDim2 . new ( 1 , - 30 , 0 , 42 ) originalButton . Font = Enum . Font . GothamBold originalButton . TextSize = 18 originalButton . TextScaled = false originalButton . BorderSizePixel = 0 end local sizeDisplay = add("TextLabel",{
     Name="SebbiesSizeDisplay", Text="Hitbox Size: "..tostring(savedSize),
     BackgroundColor3=Color3.fromRGB(106,76,187), BorderSizePixel=0,
@@ -541,7 +541,9 @@ for _,item in ipairs(panel:GetChildren()) do
 end
 local tab1=control("Hitbox",15,80,165)
 local tab2=control("Players >",190,80,165)
-round(tab1);round(tab2);tab1.TextSize=14;tab2.TextSize=14
+-- old dual-tab design removed
+pcall(function() tab1:Destroy() end);pcall(function() tab2:Destroy() end)
+tab1=nil;tab2=nil
 local page=add("Frame",{Name="SebbiesPlayersPage",BackgroundTransparency=1,
     Position=UDim2.new(0,15,0,124),Size=UDim2.new(1,-30,0,238),Visible=false},panel)
 local function option(y,title,detail)
@@ -568,12 +570,8 @@ local subtitle=panel:FindFirstChild("SebbiesSubtitle")
 local function switchPage(second)
     for _,item in ipairs(hitboxItems) do if item.Parent then item.Visible=not second end end
     page.Visible=second
-    tab1.BackgroundColor3=second and base or accent
-    tab2.BackgroundColor3=second and accent or base
     if subtitle then subtitle.Text=second and "PLAYER DISPLAY" or "HITBOX CONTROL" end
 end
-tab1.MouseButton1Click:Connect(function() switchPage(false) end)
-tab2.MouseButton1Click:Connect(function() switchPage(true) end)
 switchPage(false)
 -- Separate MM2 utilities workspace; training keeps its existing controls.
 local stopUtilities
@@ -608,8 +606,7 @@ do
         local p=item.Position
         item.Position=UDim2.new(p.X.Scale,p.X.Offset,p.Y.Scale,p.Y.Offset+57)
     end
-    tab1.Position=UDim2.new(0,15,0,136)
-    tab2.Position=UDim2.new(0,190,0,136)
+    -- old tabs removed
     page.Position=UDim2.new(0,15,0,181)
     local mainMM2=control("MM2",15,80,165)
     local mainTraining=control("MM2 Training",190,80,165)
@@ -714,7 +711,7 @@ do
     local function selectCategory(training)
         categoryTraining=training
         utilities.Visible=not training
-        tab1.Visible=training;tab2.Visible=training
+        do end
         mainMM2.BackgroundColor3=training and base or accent
         mainTraining.BackgroundColor3=training and accent or base
         if training then switchPage(trainingPage) else
@@ -723,8 +720,7 @@ do
             if subtitle then subtitle.Text="MM2 UTILITIES" end
         end
     end
-    tab1.MouseButton1Click:Connect(function() trainingPage=false end)
-    tab2.MouseButton1Click:Connect(function() trainingPage=true end)
+    -- old tabs removed
     mainMM2.MouseButton1Click:Connect(function() selectCategory(false) end)
     mainTraining.MouseButton1Click:Connect(function() selectCategory(true) end)
     selectCategory(false)
@@ -1476,6 +1472,18 @@ do
     local camera=workspace.CurrentCamera
     if camera then dashboardConnections[#dashboardConnections+1]=camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitViewport) end
     fitViewport()
+    -- Remove leftover old-design chrome
+    pcall(function()
+        for _,name in ipairs({"SebbiesHotkey"}) do
+            local o=panel:FindFirstChild(name)
+            -- keep hotkey but rewrite below
+        end
+        for _,child in ipairs(panel:GetChildren()) do
+            if child:IsA("TextButton") and (child.Text=="Players >" or child.Text=="Hitbox" or child.Text=="MM2" or child.Text=="MM2 Training") then
+                child:Destroy()
+            end
+        end
+    end)
     if titleLabel then
         titleLabel.Text="Sebbies Hitbox V5.9"
         titleLabel.TextSize=24
@@ -1549,7 +1557,7 @@ do
     end
     sizeDisplay.BackgroundColor3=accent
     page.Parent=body;page.Position=UDim2.new(0,0,0,68);page.Size=UDim2.new(1,0,1,-68)
-    tab1.Visible=false;tab2.Visible=false
+    -- old tabs removed
     local function textIn(row,query)
         for _,o in ipairs(row:GetDescendants()) do
             if o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
@@ -1591,51 +1599,51 @@ do
         expansionSwitch.BackgroundColor3=expansionEnabled and accent or base
     end)
     local navButtons={}
-    local navTitles={"Hitbox Training","Player Display","Player & Movement"}
+    local navTitles={"Hitbox Training","Player Display"}
     local descriptions={
-        "Movement settings, player selection and session controls.",
-        "Adjust training size and transparency.",
-        "Control player names and display preferences."
+        "Adjust hitbox size and transparency.",
+        "Player outlines and name tags."
     }
     local function openDashboard(index)
         navIndex=index
-        expansionSwitch.Visible=index==2
-        pageTitle.Text=navTitles[index]
-        pageCaption.Text=descriptions[index]
+        pageTitle.Text=navTitles[index] or ""
+        pageCaption.Text=descriptions[index] or ""
         for i,b in pairs(navButtons) do
             b.BackgroundColor3=i==index and accent or Color3.fromRGB(34,32,45)
             b.TextColor3=i==index and ink or muted
         end
-        if index==1 then
-            selectCategory(false)
-            selectUtilityPage(true)
-            search.Visible=true
-        else
-            trainingPage=index==3
-            selectCategory(true)
+        -- Hitbox training page
+        local onHitbox = (index==1)
+        local onNames = (index==2)
+        expansionSwitch.Visible = onHitbox
+        if page and page.Parent then page.Visible = onNames end
+        for _,item in ipairs(hitboxItems) do
+            if item and item.Parent then item.Visible = onHitbox end
+        end
+        if sizeDisplay and sizeDisplay.Parent then sizeDisplay.Visible = onHitbox end
+        -- hide movement/utilities on these pages
+        pcall(function()
+            utilities.Visible=false
             search.Visible=false
-        end
-        tab1.Visible=false;tab2.Visible=false
-        mainMM2.Visible=false;mainTraining.Visible=false
-        roundTab.Visible=false;playerTab.Visible=false
-        search.Text=""
-        for _,list in ipairs({roundScroll,playerScroll}) do
-            for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
-        end
-        searchEmpty.Visible=false
+            searchEmpty.Visible=false
+            mainMM2.Visible=false
+            mainTraining.Visible=false
+            if roundTab then roundTab.Visible=false end
+            if playerTab then playerTab.Visible=false end
+        end)
         if subtitle then subtitle.Text="CONTROL CENTER  /  V5.9" end
-        filterControls()
+        if titleLabel then titleLabel.Text="Sebbies Hitbox V5.9" end
     end
-    for index=2,#navTitles do
+    for index=1,#navTitles do
         local title=navTitles[index]
         local b=add("TextButton",{Text=title,TextColor3=muted,TextSize=12,Font=Enum.Font.GothamBold,
             TextXAlignment=Enum.TextXAlignment.Left,BackgroundColor3=base,BorderSizePixel=0,
-            Position=UDim2.new(0,9,0,39+(index-2)*43),Size=UDim2.new(1,-18,0,37)},rail)
+            Position=UDim2.new(0,9,0,39+(index-1)*43),Size=UDim2.new(1,-18,0,37)},rail)
         round(b,8);add("UIPadding",{PaddingLeft=UDim.new(0,9)},b)
         navButtons[index]=b
         b.MouseButton1Click:Connect(function() openDashboard(index) end)
     end
-    local profile=add("Frame",{BackgroundColor3=Color3.fromRGB(35,32,47),BorderSizePixel=0,
+        local profile=add("Frame",{BackgroundColor3=Color3.fromRGB(35,32,47),BorderSizePixel=0,
         Position=UDim2.new(0,9,1,-119),Size=UDim2.new(1,-18,0,108)},rail);round(profile,9)
     add("TextLabel",{Text="SIGNED IN AS",Font=Enum.Font.GothamBold,TextSize=9,TextColor3=muted,
         TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
@@ -1654,13 +1662,8 @@ do
     dashboardConnections[#dashboardConnections+1]=players.PlayerAdded:Connect(updateCount)
     dashboardConnections[#dashboardConnections+1]=players.PlayerRemoving:Connect(function() task.defer(updateCount) end)
     dashboardConnections[#dashboardConnections+1]=search:GetPropertyChangedSignal("Text"):Connect(filterControls)
-    openDashboard(2)
-    pcall(function()
-        if titleLabel then titleLabel.Text="Sebbies Hitbox V5.9" end
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.9" end
-        selectCategory(true)
-        panel.Visible=true
-    end)
+    openDashboard(1)
+    panel.Visible=true
     return function()
         for _,c in ipairs(dashboardConnections) do c:Disconnect() end
     end
