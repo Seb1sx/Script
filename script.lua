@@ -1172,7 +1172,7 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
-    -- Autofarm / Round Farm controls (V7.2)
+    -- Autofarm / Round Farm controls (V7.3)
     section("AUTO FARM")
     -- Farm mode selector
     local modeCard=add("Frame",{BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
@@ -1421,7 +1421,7 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V7.2: speed, jump, fly, and farm heartbeat
+    -- V7.3: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
         local char,root,hum=localCharacter()
         if not root or not hum or hum.Health<=0 then
@@ -1473,13 +1473,14 @@ do
             if gun and gun.Parent then
                 if not gunAdornment or not gunAdornment.Parent or gunAdornment.Adornee~=gun then
                     if gunAdornment then gunAdornment:Destroy() end
-                    gunAdornment=Instance.new("SelectionBox")
+                    gunAdornment=Instance.new("Highlight")
                     gunAdornment.Name="SebbiesGunOutline"
-                    pcall(function() gunAdornment.AlwaysOnTop=true end)
                     gunAdornment.Adornee=gun
-                    gunAdornment.Color3=Color3.fromRGB(255,200,60)
-                    gunAdornment.LineThickness=0.05
-                    gunAdornment.SurfaceTransparency=1
+                    gunAdornment.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
+                    gunAdornment.FillColor=Color3.fromRGB(255,200,60)
+                    gunAdornment.OutlineColor=Color3.fromRGB(255,220,100)
+                    gunAdornment.FillTransparency=0.6
+                    gunAdornment.OutlineTransparency=0
                     gunAdornment.Parent=overlays
                 end
             elseif gunAdornment then
@@ -1520,15 +1521,15 @@ do
                     end
                 end
             end)
-            if not coinExists or inLobby() then
-                config.farm=false
-                stopMovement()
-            else
+            if coinExists and not inLobby() then
                 pcall(updateFarm,dt,root,hum)
                 for _,part in ipairs(char:GetDescendants()) do
                     if part:IsA("BasePart") then part.CanCollide=false end
                 end
                 if hum then hum.PlatformStand=true end
+            else
+                -- Stay armed but don't move until coins appear
+                if motion and motion.mode=="farm" then releaseMotion() end
             end
         end
 
@@ -1761,12 +1762,13 @@ do
         local coinPos = target and target.Position or root.Position
         local horizontalDist = (Vector3.new(coinPos.X,0,coinPos.Z) - Vector3.new(root.Position.X,0,root.Position.Z)).Magnitude
         -- Under the floor while far, rise just above the coin when close
-        local underY = coinPos.Y - 12
-        local goalY = horizontalDist > 8 and underY or (coinPos.Y + 1)
+        local underY = coinPos.Y - 8
+        -- Stay under. Only rise to just under the coin when close so we barely touch it
+        local goalY = horizontalDist > 6 and underY or (coinPos.Y - 2)
         local yDiff = goalY - root.Position.Y
-        desired = Vector3.new(desired.X, math.clamp(yDiff * 5, -config.farmSpeed, config.farmSpeed), desired.Z)
+        desired = Vector3.new(desired.X, math.clamp(yDiff * 4, -config.farmSpeed, config.farmSpeed), desired.Z)
         driveMotion(m,desired,dt,nil,goalY)
-        if horizontalDist < 3 and math.abs(root.Position.Y - coinPos.Y) < 4 then
+        if horizontalDist < 2.5 and math.abs(root.Position.Y - (coinPos.Y - 2)) < 2 then
             visitedCoins[target] = os.clock()
             moveTarget = nil
             farmArrival = nil
@@ -1792,7 +1794,7 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            -- V7.2: restored basic coin selection loop
+            -- V7.3: restored basic coin selection loop
             if config.farm and not fly then
                 local char,root,hum=localCharacter()
                 if root and hum and hum.Health>0 and not moveTarget then
@@ -1835,7 +1837,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V7.2"
+        subtitle.Text="CONTROL CENTER  /  V7.3"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1851,7 +1853,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V7.2",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V7.3",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -2095,7 +2097,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V7.2" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V7.3" end
         filterControls()
     end
     for index=1,#navTitles do
@@ -2532,10 +2534,10 @@ panel.AncestryChanged:Connect(function() if not panel:IsDescendantOf(game) then 
 updateToggles()
 task.spawn(function()
     while active and panel:IsDescendantOf(game) do
-        if showHitboxOutline or showNames or expansionEnabled then
+        if showHitboxOutline or showNames or expansionEnabled or config.gunOutline then
             pcall(syncDisplay)
         end
-        task.wait(5)
+        task.wait(1.5)
     end
     cleanup()
 end)
