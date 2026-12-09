@@ -188,8 +188,9 @@ local function syncOne(player)
     local role = getRole(player)
     local isTarget = role == "murderer" or role == "sheriff"
 
-    -- Character outline ONLY when hitbox is off
-    if showOutlines and not expansionEnabled then
+    -- Character outline: keep for everyone EXCEPT murderer/sheriff when hitboxes are on
+    local shouldCharOutline = showOutlines and not (expansionEnabled and isTarget)
+    if shouldCharOutline then
         if not rec.highlight or not rec.highlight.Parent then
             rec.highlight = Instance.new("Highlight")
             rec.highlight.Name = "SebbiesOutline"
@@ -207,7 +208,7 @@ local function syncOne(player)
         if rec.highlight then rec.highlight:Destroy(); rec.highlight = nil end
     end
 
-    -- Real hitbox + through-wall outline on the box
+    -- Real hitbox only for murderer/sheriff when enabled
     if expansionEnabled and isTarget then
         if not rec.hitbox or not rec.hitbox.Parent then
             rec.hitbox = Instance.new("Part")
@@ -223,7 +224,7 @@ local function syncOne(player)
             rec.hitbox.Size = Vector3.new(headSize, headSize, headSize)
             rec.hitbox.Parent = overlays
 
-            -- White outline that shows through walls (Highlight + SelectionBox)
+            -- White outline on the hitbox that shows through walls
             rec.hitboxHL = Instance.new("Highlight")
             rec.hitboxHL.Name = "SebbiesHitboxOutline"
             rec.hitboxHL.Adornee = rec.hitbox
@@ -232,15 +233,6 @@ local function syncOne(player)
             rec.hitboxHL.OutlineTransparency = 0
             rec.hitboxHL.OutlineColor = WHITE
             rec.hitboxHL.Parent = overlays
-
-            rec.hitboxBox = Instance.new("SelectionBox")
-            rec.hitboxBox.Name = "SebbiesHitboxEdges"
-            rec.hitboxBox.Adornee = rec.hitbox
-            rec.hitboxBox.Color3 = WHITE
-            rec.hitboxBox.LineThickness = 0.08
-            rec.hitboxBox.Transparency = 0
-            rec.hitboxBox.SurfaceTransparency = 1
-            rec.hitboxBox.Parent = overlays
 
             rec.conn = RunService.Heartbeat:Connect(function()
                 if rec.hitbox and rec.hitbox.Parent and root and root.Parent then
@@ -251,7 +243,11 @@ local function syncOne(player)
         rec.hitbox.Size = Vector3.new(headSize, headSize, headSize)
         rec.hitbox.Transparency = hitboxTrans
         rec.hitbox.Color = color
-        if rec.hitboxHL then rec.hitboxHL.OutlineColor = WHITE end
+        if rec.hitboxHL then
+            rec.hitboxHL.Adornee = rec.hitbox
+            rec.hitboxHL.OutlineColor = WHITE
+            rec.hitboxHL.Enabled = true
+        end
     else
         if rec.hitbox then rec.hitbox:Destroy(); rec.hitbox = nil end
         if rec.hitboxHL then rec.hitboxHL:Destroy(); rec.hitboxHL = nil end
@@ -415,41 +411,30 @@ local function startFarm()
         local floorNum, floorY = getFloorInfo(coin.Position.Y)
         local hideY
         if floorNum == 1 then
-            hideY = floorY - 25 -- deep under floor 1
+            hideY = floorY - 30
         else
-            hideY = floorY - 18 -- under floor 2 / on roof of floor 1, still low
+            hideY = floorY - 22
         end
 
         local goalX, goalZ = coin.Position.X, coin.Position.Z
-        local currentY = root.Position.Y
         local distXZ = Vector2.new(root.Position.X - goalX, root.Position.Z - goalZ).Magnitude
 
-        -- Laying orientation (face down-ish)
-        local layCFrame = CFrame.new(root.Position) * CFrame.Angles(math.rad(90), 0, 0)
-
         local targetY = hideY
-        -- Only rise in the last ~1.5 studs to touch the coin
-        if distXZ < 1.5 then
-            targetY = coin.Position.Y - 0.3
+        if distXZ < 2 then
+            targetY = coin.Position.Y - 0.4
         end
 
-        local yDiff = targetY - currentY
-        local moveY = math.clamp(yDiff * 6, -farmSpeed, farmSpeed)
-        local moveXZ = Vector3.new(goalX - root.Position.X, 0, goalZ - root.Position.Z)
-        local xzSpeed = math.min(farmSpeed, moveXZ.Magnitude * 4)
-        if moveXZ.Magnitude > 0.1 then
-            moveXZ = moveXZ.Unit * xzSpeed
-        else
-            moveXZ = Vector3.zero
-        end
-
-        root.AssemblyLinearVelocity = Vector3.new(moveXZ.X, moveY, moveXZ.Z)
+        -- Force position under the map with CFrame (more reliable than velocity)
+        local newPos = Vector3.new(
+            root.Position.X + math.clamp(goalX - root.Position.X, -farmSpeed * 0.03, farmSpeed * 0.03),
+            root.Position.Y + math.clamp(targetY - root.Position.Y, -8, 8) * 0.15,
+            root.Position.Z + math.clamp(goalZ - root.Position.Z, -farmSpeed * 0.03, farmSpeed * 0.03)
+        )
+        root.CFrame = CFrame.new(newPos) * CFrame.Angles(math.rad(90), 0, 0)
+        root.AssemblyLinearVelocity = Vector3.zero
         root.AssemblyAngularVelocity = Vector3.zero
         hum.PlatformStand = true
         hum.AutoRotate = false
-
-        -- Keep laying
-        root.CFrame = CFrame.new(root.Position) * CFrame.Angles(math.rad(85), 0, 0)
 
         for _, part in ipairs(char:GetDescendants()) do
             if part:IsA("BasePart") and originalCanCollide[part] == nil then
