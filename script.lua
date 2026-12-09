@@ -525,6 +525,8 @@ panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new 
 if originalButton then originalButton.Visible=false;originalButton.Active=false;originalButton.AutoButtonColor=false end
 if foot then foot . TextScaled = false foot . TextSize = 12 foot . Font = Enum . Font . Gotham foot . TextColor3 = muted foot . Position = UDim2 . new ( 0 , 12 , 0 , 290 ) foot . Size = UDim2 . new ( 1 , - 24 , 0 , 26 ) end local function control ( text , x , y , width ) return add ( "\084\101\120\116\066\117\116\116\111\110" , { Text = text , BackgroundColor3 = Color3 . fromRGB ( 38 , 54 , 76 ) , BorderSizePixel = 0 , TextColor3 = ink , Font = Enum . Font . GothamBold , TextSize = 18 , Position = UDim2 . new ( 0 , x , 0 , y ) , Size = UDim2 . new ( 0 , width , 0 , 34 ) } , panel ) end local function field ( text , x , y , width ) return add ( "\084\101\120\116\066\111\120" , { Text = text , BackgroundColor3 = Color3 . fromRGB ( 27 , 39 , 57 ) , BorderSizePixel = 0 , TextColor3 = ink , Font = Enum . Font . GothamBold , TextSize = 16 , ClearTextOnFocus = false , Position = UDim2 . new ( 0 , x , 0 , y ) , Size = UDim2 . new ( 0 , width , 0 , 34 ) } , panel ) end local minus = control ( "\045" , 15 , 138 , 80 ) local plus = control ( "\043" , 275 , 138 , 80 ) local sizeField = field ( tostring ( savedSize ) , 104 , 138 , 162 ) minus.Name="SebbiesSizeMinus"; plus.Name="SebbiesSizePlus"; sizeField.Name="SebbiesSizeValue"; local function setSize ( value ) local n = tonumber ( value ) if not n or n ~= n or n == math . huge or n == - math . huge then n = tonumber ( _G . HeadSize ) or 10 end n = math . max ( 5 , math . min ( 25 , math . floor ( n + 0.5 ) ) ) _G . HeadSize = n sizeField . Text = tostring ( n ) sizeDisplay.Text = "Hitbox Size: "..tostring(n) if originalButton then originalButton . Text = "\072\105\116\098\111\120\032\083\105\122\101\058\032" .. tostring ( n ) end savePreferences() end minus . MouseButton1Click : Connect ( function ( ) setSize ( ( tonumber ( _G . HeadSize ) or 10 ) - 1 ) end ) plus . MouseButton1Click : Connect ( function ( ) setSize ( ( tonumber ( _G . HeadSize ) or 10 ) + 1 ) end ) sizeField . FocusLost : Connect ( function ( ) setSize ( sizeField . Text ) end ) _G . SebbiesHitboxTransparency = savedTransparency / 100 add ( "\084\101\120\116\076\097\098\101\108" , { Text = "\072\073\084\066\079\088\032\084\082\065\078\083\080\065\082\069\078\067\089\032\032\040\037\041" , BackgroundTransparency = 1 , TextColor3 = muted , TextSize = 11 , Font = Enum . Font . GothamBold , TextXAlignment = Enum . TextXAlignment . Left , Position = UDim2 . new ( 0 , 15 , 0 , 184 ) , Size = UDim2 . new ( 1 , - 30 , 0 , 20 ) } , panel ) local tMinus = control ( "\045" , 15 , 211 , 80 ) local tPlus = control ( "\043" , 275 , 211 , 80 ) local transparencyField = field ( tostring(savedTransparency) , 104 , 211 , 162 ) tMinus.Name="SebbiesTransparencyMinus"; tPlus.Name="SebbiesTransparencyPlus"; transparencyField.Name="SebbiesTransparencyValue"; local function setTransparency ( value ) local n = tonumber ( value ) if not n or n ~= n or n == math . huge or n == - math . huge then n = ( _G . SebbiesHitboxTransparency or 0.7 ) * 100 end n = math . max ( 0 , math . min ( 100 , math . floor ( n + 0.5 ) ) ) _G . SebbiesHitboxTransparency = n / 100 transparencyField . Text = tostring ( n ) savePreferences() end tMinus . MouseButton1Click : Connect ( function ( ) setTransparency ( ( _G . SebbiesHitboxTransparency or 0.7 ) * 100 - 5 ) end ) tPlus . MouseButton1Click : Connect ( function ( ) setTransparency ( ( _G . SebbiesHitboxTransparency or 0.7 ) * 100 + 5 ) end ) transparencyField . FocusLost : Connect ( function ( ) setTransparency ( transparencyField . Text ) end ) setSize(savedSize) setTransparency(savedTransparency) if originalButton then originalButton:GetPropertyChangedSignal("Visible"):Connect(function() if originalButton.Visible then originalButton.Visible=false end end) pcall(function() originalButton : GetPropertyChangedSignal ( "\084\101\120\116" ) : Connect ( function ( ) if not sizeField : IsFocused ( ) then sizeField . Text = tostring ( _G . HeadSize or 10 ) end savePreferences() end ) end) end local readout=add("TextLabel",{Name="SebbiesPhysicalReadout",Text="Local physics: waiting for target",TextColor3=muted,TextSize=12,Font=Enum.Font.Gotham,BackgroundTransparency=1,Position=UDim2.new(0,12,0,253),Size=UDim2.new(1,-24,0,28)},panel); local lastRead=0; _G.SebbiesHitboxReadout=function(root) if not panel.Parent then return end local now=os.clock() if now-lastRead<0.25 then return end lastRead=now local ok,extents=pcall(function()return root.ExtentsSize end) local size=root.Size local physical=(ok and extents) and string.format("%.1f",extents.X) or "N/A" readout.Text=string.format("Local size: %.1f  /  Physics: %s  /  Query: %s",size.X,physical,tostring(root.CanQuery)) end; local close = add ( "\084\101\120\116\066\117\116\116\111\110" , { Name = "\083\101\098\098\105\101\115\067\108\111\115\101" , Text = "\088" , BackgroundColor3 = Color3 . fromRGB ( 39 , 53 , 74 ) , BorderSizePixel = 0 , Font = Enum . Font . GothamBold , TextSize = 15 , TextColor3 = ink , Position = UDim2 . new ( 1 , - 44 , 0 , 14 ) , Size = UDim2 . new ( 0 , 30 , 0 , 30 ) } , panel ) local function toggle(open) panel.Visible = open end
 close.MouseButton1Click:Connect(function() toggle(false) end)
+-- Hide until the new dashboard is fully built so the old 2-button UI never flashes
+panel.Visible = false
 local keybind = game : GetService ( "\085\115\101\114\073\110\112\117\116\083\101\114\118\105\099\101" ) . InputBegan : Connect ( function ( key ) if key . KeyCode == Enum . KeyCode . LeftControl or key . KeyCode == Enum . KeyCode . RightControl then if panel . Parent then toggle ( not panel . Visible ) end end end ) panel . AncestryChanged : Connect ( function ( _ , parent ) if not parent then keybind : Disconnect ( ) end end ) add ( "\084\101\120\116\076\097\098\101\108" , { Name = "\083\101\098\098\105\101\115\083\117\098\116\105\116\108\101" , Text = "\072\073\084\066\079\088\032\067\079\078\084\082\079\076" , BackgroundTransparency = 1 , TextColor3 = muted , TextSize = 10 , Font = Enum . Font . GothamBold , TextXAlignment = Enum . TextXAlignment . Left , Position = UDim2 . new ( 0 , 69 , 0 , 42 ) , Size = UDim2 . new ( 1 , - 125 , 0 , 16 ) } , panel ) add ( "\070\114\097\109\101" , { Name = "\083\101\098\098\105\101\115\068\105\118\105\100\101\114" , BackgroundColor3 = Color3 . fromRGB ( 47 , 65 , 91 ) , BorderSizePixel = 0 , Position = UDim2 . new ( 0 , 15 , 0 , 72 ) , Size = UDim2 . new ( 1 , - 30 , 0 , 1 ) } , panel ) add ( "\084\101\120\116\076\097\098\101\108" , { Name = "\083\101\098\098\105\101\115\072\111\116\107\101\121" , Text = "\067\084\082\076\032\032\124\032\032\084\079\071\071\076\069\032\077\069\078\085" , BackgroundTransparency = 1 , TextColor3 = muted , TextSize = 10 , Font = Enum . Font . GothamBold , Position = UDim2 . new ( 0 , 12 , 1 , - 31 ) , Size = UDim2 . new ( 1 , - 24 , 0 , 20 ) } , panel ) pcall ( function ( ) for _ , v in ipairs ( { panel , sizeDisplay , close , minus , plus , sizeField , tMinus , tPlus , transparencyField } ) do add ( "\085\073\067\111\114\110\101\114" , { CornerRadius = UDim . new ( 0 , 10 ) } , v ) end add ( "\085\073\083\116\114\111\107\101" , { Color = accent , Transparency = 0.35 , Thickness = 1.5 } , panel ) end ) 
 -- Players page: independent hitbox outline and names.
 local players = game:GetService("Players")
@@ -1166,11 +1168,37 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
-    -- Autofarm / Round Farm controls (V6.0)
+    -- Autofarm / Round Farm controls (V6.2)
     section("AUTO FARM")
     toggle("Coin Farm","farm",function(on)
-        if on then config.gun=false;config.returnLobby=false end
-        say(on and "Coin farm enabled" or "Coin farm disabled")
+        if on then
+            config.gun=false;config.returnLobby=false
+            say("Coin farm enabled")
+        else
+            say("Coin farm disabled")
+            -- Stand on the floor right above where we are
+            task.spawn(function()
+                local char,root,hum = localCharacter()
+                if not root or not hum then return end
+                local origin = root.Position
+                local params = RaycastParams.new()
+                params.FilterType = Enum.RaycastFilterType.Exclude
+                params.FilterDescendantsInstances = {char}
+                local hit = workspace:Raycast(origin + Vector3.new(0,2,0), Vector3.new(0,200,0), params)
+                if not hit then
+                    hit = workspace:Raycast(origin + Vector3.new(0,50,0), Vector3.new(0,-300,0), params)
+                end
+                if hit then
+                    local stand = hit.Position + Vector3.new(0, 3, 0)
+                    root.CFrame = CFrame.new(stand)
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    root.AssemblyAngularVelocity = Vector3.zero
+                    hum.PlatformStand = false
+                    pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+                end
+                stopMovement()
+            end)
+        end
     end)
     numberSetting("Farm speed (10-50)","farmSpeed",10,50)
     toggle("Gun pickup","gun")
@@ -1314,7 +1342,7 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V6.0: speed, jump, fly, and farm heartbeat
+    -- V6.2: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
         local char,root,hum=localCharacter()
         if not root or not hum or hum.Health<=0 then
@@ -1608,14 +1636,20 @@ do
         local speed=math.min(config.farmSpeed,50,math.sqrt(2*45*distance),distance*5)
         local desired=distance>0.35 and delta.Unit*speed or Vector3.zero
         -- Stay under the map while tracking / collecting
-        local underY = -25
-        local coinY = target and target.Position.Y or root.Position.Y
-        local horizontalDist = (Vector3.new(target.Position.X,0,target.Position.Z) - Vector3.new(root.Position.X,0,root.Position.Z)).Magnitude
-        -- Stay under the map while far, rise to the coin when close so we can pick it up
-        local goalY = horizontalDist > 18 and underY or coinY - 2
+        local underY = -18
+        local coinPos = target and target.Position or root.Position
+        local horizontalDist = (Vector3.new(coinPos.X,0,coinPos.Z) - Vector3.new(root.Position.X,0,root.Position.Z)).Magnitude
+        -- Stay under while far; rise all the way to the coin when close
+        local goalY = horizontalDist > 12 and underY or (coinPos.Y - 1.5)
         local yDiff = goalY - root.Position.Y
-        desired = Vector3.new(desired.X, math.clamp(yDiff * 4, -config.farmSpeed, config.farmSpeed), desired.Z)
+        desired = Vector3.new(desired.X, math.clamp(yDiff * 6, -config.farmSpeed*1.2, config.farmSpeed*1.2), desired.Z)
         driveMotion(m,desired,dt,nil,goalY)
+        -- If we are basically under the coin and close vertically, mark it visited so we move on
+        if horizontalDist < 3 and math.abs(root.Position.Y - coinPos.Y) < 4 then
+            visitedCoins[target] = os.clock()
+            moveTarget = nil
+            farmArrival = nil
+        end
         local collectionPosition=pickupRemote and waypoint or destination
         if collecting and (collectionPosition-root.Position).Magnitude<1.05 then
             farmArrival=farmArrival or os.clock()
@@ -1637,7 +1671,7 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            -- V6.0: restored basic coin selection loop
+            -- V6.2: restored basic coin selection loop
             if config.farm and not fly then
                 local char,root,hum=localCharacter()
                 if root and hum and hum.Health>0 and not moveTarget then
@@ -1680,7 +1714,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V6.0"
+        subtitle.Text="CONTROL CENTER  /  V6.2"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1696,7 +1730,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V6.0",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V6.2",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1826,7 +1860,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.0" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.2" end
         filterControls()
     end
     for index=1,#navTitles do
@@ -1858,6 +1892,34 @@ do
     dashboardConnections[#dashboardConnections+1]=players.PlayerRemoving:Connect(function() task.defer(updateCount) end)
     dashboardConnections[#dashboardConnections+1]=search:GetPropertyChangedSignal("Text"):Connect(filterControls)
     openDashboard(3)
+    panel.Visible = true
+    -- Completely remove old UI elements so they cannot stack or lag
+    task.defer(function()
+        local keep = {}
+        if titleLabel then keep[titleLabel] = true end
+        if close then keep[close] = true end
+        local rail = panel:FindFirstChild("SebbiesNav")
+        local body = panel:FindFirstChild("SebbiesDashboardContent")
+        if rail then keep[rail] = true end
+        if body then keep[body] = true end
+        for _,child in ipairs(panel:GetChildren()) do
+            if not keep[child] and (child:IsA("GuiObject") or child:IsA("UIStroke") or child:IsA("UICorner") or child:IsA("UIScale")) then
+                -- Keep logo image and divider/hotkey if they exist
+                if not (child:IsA("ImageLabel") or child.Name == "SebbiesDivider" or child.Name == "SebbiesHotkey" or child.Name == "SebbiesSubtitle") then
+                    pcall(function() child:Destroy() end)
+                end
+            end
+        end
+        -- Explicitly destroy known old controls
+        for _,obj in ipairs({tab1, tab2, mainMM2, mainTraining, sizeDisplay, minus, plus, sizeField, tMinus, tPlus, transparencyField, originalButton}) do
+            if obj and obj.Parent then pcall(function() obj:Destroy() end) end
+        end
+        if hitboxItems then
+            for _,item in ipairs(hitboxItems) do
+                if item and item.Parent then pcall(function() item:Destroy() end) end
+            end
+        end
+    end)
     return function()
         for _,c in ipairs(dashboardConnections) do c:Disconnect() end
     end
