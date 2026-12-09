@@ -1,5 +1,5 @@
--- Sebbies Full - Real hitboxes + through-wall outlines + under-map autofarm
--- Ctrl toggles UI. Murderer=red, Sheriff=blue. Hitbox outline replaces character outline.
+-- Sebbies Full - Real CanQuery hitboxes + through-wall white outline + under-map autofarm
+-- Ctrl toggles UI. Murderer=red, Sheriff=blue. Only those lose character outline.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -7,7 +7,6 @@ local UserInputService = game:GetService("UserInputService")
 
 local me = Players.LocalPlayer
 
--- Cleanup previous
 pcall(function()
     local g = me.PlayerGui:FindFirstChild("SebbiesFull")
     if g then g:Destroy() end
@@ -15,21 +14,21 @@ pcall(function()
     if o then o:Destroy() end
 end)
 
--- ===== State =====
+-- State
 local showOutlines = false
 local showNames = false
 local expansionEnabled = false
 local farmEnabled = false
 local flyEnabled = false
 local headSize = 10
-local hitboxTrans = 0.55
-local farmSpeed = 28
+local hitboxTrans = 0.4
+local farmSpeed = 30
 
-local RED = Color3.fromRGB(255, 60, 60)
-local BLUE = Color3.fromRGB(60, 140, 255)
+local RED = Color3.fromRGB(255, 50, 50)
+local BLUE = Color3.fromRGB(50, 130, 255)
 local WHITE = Color3.fromRGB(255, 255, 255)
 
--- ===== UI =====
+-- UI
 local gui = Instance.new("ScreenGui")
 gui.Name = "SebbiesFull"
 gui.ResetOnSpawn = false
@@ -113,7 +112,6 @@ local function makeRow(y, labelText, callback)
     return btn
 end
 
--- Ctrl toggle UI
 UserInputService.InputBegan:Connect(function(input, gpe)
     if gpe then return end
     if input.KeyCode == Enum.KeyCode.LeftControl or input.KeyCode == Enum.KeyCode.RightControl then
@@ -121,7 +119,7 @@ UserInputService.InputBegan:Connect(function(input, gpe)
     end
 end)
 
--- ===== Role detection =====
+-- Role detection
 local function getRole(player)
     if not player or not player.Character then return nil end
     local function check(container)
@@ -144,7 +142,7 @@ local function roleColor(player)
     return WHITE
 end
 
--- ===== Overlays =====
+-- Overlays
 local overlays = Instance.new("Folder")
 overlays.Name = "SebbiesOverlays"
 overlays.Parent = workspace
@@ -156,14 +154,7 @@ local function destroyRecord(rec)
     if rec.nameGui then rec.nameGui:Destroy() end
     if rec.hitbox then rec.hitbox:Destroy() end
     if rec.hitboxHL then rec.hitboxHL:Destroy() end
-    if rec.hitboxBox then rec.hitboxBox:Destroy() end
     if rec.conn then rec.conn:Disconnect() end
-end
-
-local function clearCharacterOutlines()
-    for _, rec in pairs(records) do
-        if rec.highlight then rec.highlight:Destroy(); rec.highlight = nil end
-    end
 end
 
 local function syncOne(player)
@@ -188,7 +179,7 @@ local function syncOne(player)
     local role = getRole(player)
     local isTarget = role == "murderer" or role == "sheriff"
 
-    -- Character outline: keep for everyone EXCEPT murderer/sheriff when hitboxes are on
+    -- Character outline stays for everyone except murderer/sheriff when hitboxes on
     local shouldCharOutline = showOutlines and not (expansionEnabled and isTarget)
     if shouldCharOutline then
         if not rec.highlight or not rec.highlight.Parent then
@@ -208,7 +199,7 @@ local function syncOne(player)
         if rec.highlight then rec.highlight:Destroy(); rec.highlight = nil end
     end
 
-    -- Real hitbox only for murderer/sheriff when enabled
+    -- Real hitbox for murderer/sheriff
     if expansionEnabled and isTarget then
         if not rec.hitbox or not rec.hitbox.Parent then
             rec.hitbox = Instance.new("Part")
@@ -224,14 +215,15 @@ local function syncOne(player)
             rec.hitbox.Size = Vector3.new(headSize, headSize, headSize)
             rec.hitbox.Parent = overlays
 
-            -- White outline on the hitbox that shows through walls
+            -- White through-wall outline on the hitbox
             rec.hitboxHL = Instance.new("Highlight")
             rec.hitboxHL.Name = "SebbiesHitboxOutline"
             rec.hitboxHL.Adornee = rec.hitbox
             rec.hitboxHL.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-            rec.hitboxHL.FillTransparency = 1
+            rec.hitboxHL.FillTransparency = 0.85
             rec.hitboxHL.OutlineTransparency = 0
             rec.hitboxHL.OutlineColor = WHITE
+            rec.hitboxHL.FillColor = WHITE
             rec.hitboxHL.Parent = overlays
 
             rec.conn = RunService.Heartbeat:Connect(function()
@@ -251,7 +243,6 @@ local function syncOne(player)
     else
         if rec.hitbox then rec.hitbox:Destroy(); rec.hitbox = nil end
         if rec.hitboxHL then rec.hitboxHL:Destroy(); rec.hitboxHL = nil end
-        if rec.hitboxBox then rec.hitboxBox:Destroy(); rec.hitboxBox = nil end
         if rec.conn then rec.conn:Disconnect(); rec.conn = nil end
     end
 
@@ -285,7 +276,7 @@ end
 
 local lastSync = 0
 RunService.Heartbeat:Connect(function()
-    if os.clock() - lastSync < 0.18 then return end
+    if os.clock() - lastSync < 0.15 then return end
     lastSync = os.clock()
     for _, p in ipairs(Players:GetPlayers()) do
         pcall(syncOne, p)
@@ -298,11 +289,33 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- ===== Autofarm (laying under map) =====
+-- Autofarm
 local farmTarget = nil
 local farmConn = nil
 local originalCanCollide = {}
-local floorBaseY = nil
+
+local function inLobby()
+    local pg = me:FindFirstChildOfClass("PlayerGui")
+    if not pg then return true end
+    for _, label in ipairs(pg:GetDescendants()) do
+        if label:IsA("TextLabel") and label.Visible and label.TextTransparency < 0.9 then
+            local t = label.Text:lower():gsub("<[^>]*>", "")
+            if t:find("waiting") or t:find("intermission") or t:find("lobby")
+                or t:find("round over") or t:find("vote for") or t:find("loading map") then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function canFarm()
+    local char = me.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then return false end
+    if inLobby() then return false end
+    return true
+end
 
 local function restoreCharacter()
     local char = me.Character
@@ -321,30 +334,6 @@ local function restoreCharacter()
     originalCanCollide = {}
 end
 
-local function inLobby()
-    local gui = me:FindFirstChildOfClass("PlayerGui")
-    if not gui then return true end
-    for _, label in ipairs(gui:GetDescendants()) do
-        if label:IsA("TextLabel") and label.Visible and label.TextTransparency < 0.9 then
-            local t = label.Text:lower():gsub("<[^>]*>", "")
-            if t:find("waiting") or t:find("intermission") or t:find("lobby")
-                or t:find("round over") or t:find("vote for") or t:find("loading map")
-                or t:find("next round") then
-                return true
-            end
-        end
-    end
-    return false
-end
-
-local function canFarm()
-    local char = me.Character
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if not hum or hum.Health <= 0 then return false end
-    if inLobby() then return false end
-    return true
-end
-
 local function stopFarm()
     farmEnabled = false
     if farmConn then farmConn:Disconnect(); farmConn = nil end
@@ -355,9 +344,9 @@ end
 local function findCoin(root)
     local best, bestDist
     for _, obj in ipairs(workspace:GetDescendants()) do
-        if obj:IsA("BasePart") and obj.Transparency < 0.85 then
+        if obj:IsA("BasePart") and obj.Transparency < 0.9 then
             local n = obj.Name:lower()
-            if n:find("coin") or n:find("token") or n:find("cash") then
+            if n:find("coin") or n:find("token") or n:find("cash") or n:find("money") then
                 local d = (obj.Position - root.Position).Magnitude
                 if not bestDist or d < bestDist then
                     best, bestDist = obj, d
@@ -368,32 +357,11 @@ local function findCoin(root)
     return best
 end
 
--- Estimate floor height. Floor 1 ~ base, Floor 2 ~ base+12 or so
-local function getFloorInfo(coinY)
-    if not floorBaseY then
-        local char = me.Character
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        floorBaseY = root and root.Position.Y or 5
-    end
-    local floor1Y = floorBaseY
-    local floor2Y = floorBaseY + 12
-    -- Classify coin
-    if coinY > floorBaseY + 6 then
-        return 2, floor2Y
-    else
-        return 1, floor1Y
-    end
-end
-
 local function startFarm()
     if farmConn then return end
-    farmConn = RunService.Heartbeat:Connect(function(dt)
+    farmConn = RunService.Heartbeat:Connect(function()
         if not farmEnabled then return end
         if not canFarm() then
-            -- In lobby or dead: stay put, don't move
-            local char = me.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if hum then hum.PlatformStand = false end
             farmTarget = nil
             return
         end
@@ -402,35 +370,30 @@ local function startFarm()
         local hum = char and char:FindFirstChildOfClass("Humanoid")
         if not root or not hum or hum.Health <= 0 then return end
 
-        if not farmTarget or not farmTarget.Parent or farmTarget.Transparency >= 0.9 then
+        if not farmTarget or not farmTarget.Parent or farmTarget.Transparency >= 0.95 then
             farmTarget = findCoin(root)
             if not farmTarget then return end
         end
 
         local coin = farmTarget
-        local floorNum, floorY = getFloorInfo(coin.Position.Y)
-        local hideY
-        if floorNum == 1 then
-            hideY = floorY - 30
-        else
-            hideY = floorY - 22
-        end
+        local baseY = 5
+        local charRoot = me.Character and me.Character:FindFirstChild("HumanoidRootPart")
+        if charRoot then baseY = charRoot.Position.Y end
 
-        local goalX, goalZ = coin.Position.X, coin.Position.Z
-        local distXZ = Vector2.new(root.Position.X - goalX, root.Position.Z - goalZ).Magnitude
-
+        -- Force deep under map
+        local hideY = math.min(coin.Position.Y, baseY) - 35
+        local distXZ = Vector2.new(root.Position.X - coin.Position.X, root.Position.Z - coin.Position.Z).Magnitude
         local targetY = hideY
-        if distXZ < 2 then
-            targetY = coin.Position.Y - 0.4
+        if distXZ < 2.5 then
+            targetY = coin.Position.Y - 0.5
         end
 
-        -- Force position under the map with CFrame (more reliable than velocity)
-        local newPos = Vector3.new(
-            root.Position.X + math.clamp(goalX - root.Position.X, -farmSpeed * 0.03, farmSpeed * 0.03),
-            root.Position.Y + math.clamp(targetY - root.Position.Y, -8, 8) * 0.15,
-            root.Position.Z + math.clamp(goalZ - root.Position.Z, -farmSpeed * 0.03, farmSpeed * 0.03)
-        )
-        root.CFrame = CFrame.new(newPos) * CFrame.Angles(math.rad(90), 0, 0)
+        local step = farmSpeed * 0.025
+        local nx = root.Position.X + math.clamp(coin.Position.X - root.Position.X, -step, step)
+        local nz = root.Position.Z + math.clamp(coin.Position.Z - root.Position.Z, -step, step)
+        local ny = root.Position.Y + math.clamp(targetY - root.Position.Y, -12, 12) * 0.2
+
+        root.CFrame = CFrame.new(nx, ny, nz) * CFrame.Angles(math.rad(90), 0, 0)
         root.AssemblyLinearVelocity = Vector3.zero
         root.AssemblyAngularVelocity = Vector3.zero
         hum.PlatformStand = true
@@ -443,14 +406,13 @@ local function startFarm()
             if part:IsA("BasePart") then part.CanCollide = false end
         end
 
-        -- Collected
-        if distXZ < 2 and math.abs(currentY - (coin.Position.Y - 0.5)) < 2 then
+        if distXZ < 2 and math.abs(root.Position.Y - (coin.Position.Y - 0.5)) < 3 then
             farmTarget = nil
         end
     end)
 end
 
--- ===== Fly =====
+-- Fly
 local flyConn = nil
 local flyKeys = {W=false, A=false, S=false, D=false, Space=false, Q=false}
 
@@ -519,10 +481,9 @@ UserInputService.InputEnded:Connect(function(input)
     if input.KeyCode == Enum.KeyCode.Q then flyKeys.Q = false end
 end)
 
--- ===== Buttons =====
+-- Buttons
 makeRow(50, "Player Outlines", function(on)
     showOutlines = on
-    if not on then clearCharacterOutlines() end
 end)
 
 makeRow(98, "Player Names", function(on)
@@ -531,7 +492,6 @@ end)
 
 makeRow(146, "Real Hitboxes", function(on)
     expansionEnabled = on
-    if on then clearCharacterOutlines() end
 end)
 
 makeRow(194, "Autofarm (under map)", function(on)
@@ -582,4 +542,4 @@ close.MouseButton1Click:Connect(function()
     overlays:Destroy()
 end)
 
-print("[Sebbies] Full version loaded. Ctrl toggles UI. Hitboxes are real + through-wall outline.")
+print("[Sebbies] Loaded. Ctrl toggles UI. Hitboxes are CanQuery parts with white AlwaysOnTop outline.")
