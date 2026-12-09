@@ -384,7 +384,7 @@ local function canExpandRoot(root)
     local owner=players:GetPlayerFromCharacter(root.Parent)
     return owner~=nil and owner~=players.LocalPlayer and owner.Character==root.Parent
         and owner.Character:FindFirstChild("HumanoidRootPart")==root
-        and not inLobby() and canShowOutline and canShowOutline(owner)
+        and not inLobby()
 end
 -- Local-only hitbox parts (anchored). Never weld/parent physics to other players
 -- or resize their HumanoidRootPart — that freezes them / teleports them on screen.
@@ -600,7 +600,7 @@ do
     local Input=game:GetService("UserInputService")
     local HttpService=game:GetService("HttpService")
     local configName="SebbiesScript_mm2.json"
-    local defaults={farm=false,gun=false,gunOutline=false,returnLobby=false,speedOn=false,speed=16,jumpOn=false,jump=50,flySpeed=45,farmSpeed=45,farmMode="Nearest"}
+    local defaults={farm=false,gun=false,gunOutline=false,returnLobby=false,speedOn=false,speed=16,jumpOn=false,jump=50,flySpeed=45,farmSpeed=22,farmMode="Nearest"}
     local config={}
     for k,v in pairs(defaults) do config[k]=v end
     local ok,data=pcall(function()
@@ -716,15 +716,45 @@ do
         refresh();return b,refresh
     end
     local function numberSetting(title,key,min,max)
-        local r=row()
-        add("TextLabel",{Text=title,Size=UDim2.new(0.58,-3,1,0),BackgroundTransparency=1,TextColor3=ink,
-            TextXAlignment=Enum.TextXAlignment.Left,Font=Enum.Font.Gotham,TextSize=12},r)
-        local field=add("TextBox",{Text=tostring(config[key]),ClearTextOnFocus=false,BackgroundColor3=base,
-            BorderSizePixel=0,Font=Enum.Font.GothamBold,TextColor3=ink,TextSize=13,Size=UDim2.new(0.42,-3,1,0)},r)
-        round(field)
-        field.FocusLost:Connect(function()
-            config[key]=math.clamp(tonumber(field.Text) or config[key],min,max)
-            field.Text=tostring(config[key]);saveMM2()
+        local card=add("Frame",{BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
+            Size=UDim2.new(1,0,0,52)},scroll);round(card,8)
+        local label=add("TextLabel",{Text=title.."  "..tostring(config[key]),BackgroundTransparency=1,TextColor3=ink,
+            Font=Enum.Font.GothamBold,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,
+            Position=UDim2.new(0,10,0,4),Size=UDim2.new(1,-20,0,18)},card)
+        local track=add("Frame",{BackgroundColor3=Color3.fromRGB(50,48,64),BorderSizePixel=0,
+            Position=UDim2.new(0,10,0,28),Size=UDim2.new(1,-20,0,14)},card);round(track,7)
+        local fill=add("Frame",{BackgroundColor3=accent,BorderSizePixel=0,
+            Size=UDim2.new(0,0,1,0)},track);round(fill,7)
+        local function refresh()
+            local v=config[key]
+            local pct=(v-min)/(max-min)
+            fill.Size=UDim2.new(math.clamp(pct,0,1),0,1,0)
+            label.Text=title.."  "..tostring(math.floor(v+0.5))
+        end
+        refresh()
+        local dragging=false
+        local function setFromX(absX)
+            local rel=math.clamp((absX-track.AbsolutePosition.X)/math.max(1,track.AbsoluteSize.X),0,1)
+            local v=min+rel*(max-min)
+            config[key]=math.floor(v+0.5)
+            refresh()
+            saveMM2()
+        end
+        track.InputBegan:Connect(function(input)
+            if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+                dragging=true
+                setFromX(input.Position.X)
+            end
+        end)
+        track.InputEnded:Connect(function(input)
+            if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+                dragging=false
+            end
+        end)
+        game:GetService("UserInputService").InputChanged:Connect(function(input)
+            if dragging and (input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch) then
+                setFromX(input.Position.X)
+            end
         end)
     end
     local categoryTraining=false
@@ -1347,7 +1377,7 @@ do
             pcall(updateFarm,dt,root,hum)
         end
 
-        -- Fly (simple BodyVelocity style using existing motion if available, else direct)
+        -- Fly: face camera, noclip, go through walls
         if fly then
             local cam=workspace.CurrentCamera
             if cam then
@@ -1360,12 +1390,22 @@ do
                 if Input:IsKeyDown(Enum.KeyCode.D) then move=move+right end
                 if Input:IsKeyDown(Enum.KeyCode.Space) or Input:IsKeyDown(Enum.KeyCode.E) then move=move+Vector3.new(0,1,0) end
                 if Input:IsKeyDown(Enum.KeyCode.Q) then move=move+Vector3.new(0,-1,0) end
-                if move.Magnitude>0 then
+                if move.Magnitude>0.01 then
                     move=move.Unit*config.flySpeed
+                else
+                    move=Vector3.zero
                 end
+                -- Face where the camera is looking
+                root.CFrame=CFrame.lookAt(root.Position, root.Position+look)
                 root.AssemblyLinearVelocity=move
                 root.AssemblyAngularVelocity=Vector3.zero
                 if hum then hum.PlatformStand=true end
+                -- Noclip
+                for _,part in ipairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide=false
+                    end
+                end
             end
         elseif hum.PlatformStand and not (motion and motion.mode=="farm") then
             hum.PlatformStand=false
@@ -1551,7 +1591,14 @@ do
         -- Ease out before arriving rather than overshooting and reversing.
         local speed=math.min(config.farmSpeed,50,math.sqrt(2*45*distance),distance*5)
         local desired=distance>0.35 and delta.Unit*speed or Vector3.zero
-        driveMotion(m,desired,dt,nil,waypoint.Y)
+        -- Stay under the map while tracking / collecting
+        local underY = -40
+        if root.Position.Y > underY + 2 then
+            desired = Vector3.new(desired.X, (underY - root.Position.Y) * 3, desired.Z)
+        else
+            desired = Vector3.new(desired.X, 0, desired.Z)
+        end
+        driveMotion(m,desired,dt,nil,underY)
         local collectionPosition=pickupRemote and waypoint or destination
         if collecting and (collectionPosition-root.Position).Magnitude<1.05 then
             farmArrival=farmArrival or os.clock()
@@ -1580,7 +1627,7 @@ do
                     moveTarget=nearestCoin(root)
                 end
             end
-            task.wait(0.5)
+            task.wait(config.farm and 0.4 or 2)
         end
     end)
     local closeDashboard=(function()
@@ -1863,6 +1910,8 @@ local function clearCharacterOutline(record)
     end
 end
 local function clearHitbox(record)
+    if record.hitboxBox then record.hitboxBox:Destroy() end
+    record.hitboxBox=nil
     if record.edges then for _,edge in ipairs(record.edges) do edge:Destroy() end end
     record.edges=nil
     record.edgeRoot=nil
@@ -1886,52 +1935,25 @@ local function dispose(record)
     clearName(record)
 end
 local function syncHitbox(record,root,color)
-    clearCharacterOutline(record)
     if not root then clearHitbox(record);return end
     local saved=originalHitboxProperties[root]
     local adornee=root
     if saved and saved.hitboxPart and saved.hitboxPart.Parent then
         adornee=saved.hitboxPart
-        -- Keep anchored part locked to their live position (no weld = no freeze)
         pcall(function()
             adornee.Anchored=true
             adornee.CFrame=root.CFrame
         end)
     end
-    if record.edgeRoot~=adornee then clearHitbox(record) end
-    if not record.edges then
-        record.edges={}
-        record.edgeRoot=adornee
-        for i=1,12 do
-            record.edges[i]=add("BoxHandleAdornment",{
-                Name="SebbiesHitboxEdge",Adornee=adornee,AlwaysOnTop=true,
-                ZIndex=1,Transparency=0,Color3=color
-            },overlays)
-        end
-    end
-    for _,edge in ipairs(record.edges) do
-        edge.Adornee=adornee
-        edge.Color3=color
-        edge.Visible=true
-    end
-    local sz=adornee.Size
-    if record.edgeSize==sz then return end
-    record.edgeSize=sz
-    local hx,hy,hz=sz.X/2,sz.Y/2,sz.Z/2
-    local thickness=0.035
-    local index=0
-    for _,a in ipairs({-1,1}) do
-        for _,b in ipairs({-1,1}) do
-            index=index+1
-            record.edges[index].Size=Vector3.new(sz.X+thickness,thickness,thickness)
-            record.edges[index].CFrame=CFrame.new(0,a*hy,b*hz)
-            index=index+1
-            record.edges[index].Size=Vector3.new(thickness,sz.Y+thickness,thickness)
-            record.edges[index].CFrame=CFrame.new(a*hx,0,b*hz)
-            index=index+1
-            record.edges[index].Size=Vector3.new(thickness,thickness,sz.Z+thickness)
-            record.edges[index].CFrame=CFrame.new(a*hx,b*hy,0)
-        end
+    if not record.hitboxBox or not record.hitboxBox.Parent or record.hitboxBox.Adornee~=adornee then
+        if record.hitboxBox then record.hitboxBox:Destroy() end
+        record.hitboxBox=add("SelectionBox",{
+            Name="SebbiesHitboxBox",Adornee=adornee,Color3=color,
+            LineThickness=0.04,SurfaceTransparency=1,Transparency=0
+        },overlays)
+    else
+        record.hitboxBox.Color3=color
+        record.hitboxBox.Visible=true
     end
 end
 local function isFullyInvisible(character)
@@ -2145,7 +2167,7 @@ updateToggles()
 task.spawn(function()
     while active and panel:IsDescendantOf(game) do
         pcall(syncDisplay)
-        task.wait(1.2)
+        task.wait(2.5)
     end
     cleanup()
 end)
