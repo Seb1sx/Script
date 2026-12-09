@@ -1125,6 +1125,19 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
+    -- Autofarm / Round Farm controls (V5.8)
+    section("AUTO FARM")
+    toggle("Coin Farm","farm",function(on)
+        if on then config.gun=false;config.returnLobby=false end
+        say(on and "Coin farm enabled" or "Coin farm disabled")
+    end)
+    numberSetting("Farm speed (10-50)","farmSpeed",10,50)
+    toggle("Gun pickup","gun")
+    toggle("Gun outline","gunOutline")
+    toggle("Return to lobby","returnLobby")
+    action("Go to lobby",function() goLobby() end)
+    action("Go to map",function() goMap() end)
+
     scroll=playerScroll
     section("PLAYER UTILITIES")
     local chosenId
@@ -1260,8 +1273,17 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V5.0: movement Heartbeat disabled (farm/fly/speed removed from product)
-    local connection=RunService.Heartbeat:Connect(function() end)
+    -- V5.8: restored basic farm / fly / speed heartbeat
+    local connection=RunService.Heartbeat:Connect(function(dt)
+        local char,root,hum=localCharacter()
+        if not root or not hum or hum.Health<=0 then return end
+        if config.farm and not fly then
+            updateFarm(dt,root,hum)
+        elseif fly then
+            -- fly handling is driven by the existing motion system when fly=true
+        end
+        -- Speed / jump are applied via the existing humanoid property toggles
+    end)
     local function nearestCoin(root)
         if me:GetAttribute("SebbiesFloorRoutesEnabled")==true and me:GetAttribute("SebbiesTrainingParticipant")==true
             and game:GetService("ReplicatedStorage"):FindFirstChild("SebbiesTrainingCoinPickup") then
@@ -1464,8 +1486,14 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            -- V5.0: farm/coin/lobby loop disabled
-            task.wait(2)
+            -- V5.8: restored basic coin selection loop
+            if config.farm and not fly then
+                local char,root,hum=localCharacter()
+                if root and hum and hum.Health>0 and not moveTarget then
+                    moveTarget=nearestCoin(root)
+                end
+            end
+            task.wait(0.5)
         end
     end)
     local closeDashboard=(function()
@@ -1501,7 +1529,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V5.7"
+        subtitle.Text="CONTROL CENTER  /  V5.8"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1517,7 +1545,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V5.7",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V5.8",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1607,15 +1635,16 @@ do
         expansionSwitch.BackgroundColor3=expansionEnabled and accent or base
     end)
     local navButtons={}
-    local navTitles={"Player & Movement","Hitbox Training","Player Display"}
+    local navTitles={"Autofarm","Player & Movement","Hitbox Training","Player Display"}
     local descriptions={
+        "Automatic coin and round farming utilities.",
         "Movement settings, player selection and session controls.",
         "Adjust training size and transparency.",
         "Control player names and display preferences."
     }
     local function openDashboard(index)
         navIndex=index
-        expansionSwitch.Visible=index==2
+        expansionSwitch.Visible=index==3
         pageTitle.Text=navTitles[index]
         pageCaption.Text=descriptions[index]
         for i,b in pairs(navButtons) do
@@ -1624,10 +1653,14 @@ do
         end
         if index==1 then
             selectCategory(false)
+            selectUtilityPage(false)
+            search.Visible=true
+        elseif index==2 then
+            selectCategory(false)
             selectUtilityPage(true)
             search.Visible=true
         else
-            trainingPage=index==3
+            trainingPage=index==4
             selectCategory(true)
             search.Visible=false
         end
@@ -1639,14 +1672,14 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.7" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.8" end
         filterControls()
     end
-    for index=2,#navTitles do
+    for index=1,#navTitles do
         local title=navTitles[index]
         local b=add("TextButton",{Text=title,TextColor3=muted,TextSize=12,Font=Enum.Font.GothamBold,
             TextXAlignment=Enum.TextXAlignment.Left,BackgroundColor3=base,BorderSizePixel=0,
-            Position=UDim2.new(0,9,0,39+(index-2)*43),Size=UDim2.new(1,-18,0,37)},rail)
+            Position=UDim2.new(0,9,0,39+(index-1)*43),Size=UDim2.new(1,-18,0,37)},rail)
         round(b,8);add("UIPadding",{PaddingLeft=UDim.new(0,9)},b)
         navButtons[index]=b
         b.MouseButton1Click:Connect(function() openDashboard(index) end)
@@ -1670,7 +1703,7 @@ do
     dashboardConnections[#dashboardConnections+1]=players.PlayerAdded:Connect(updateCount)
     dashboardConnections[#dashboardConnections+1]=players.PlayerRemoving:Connect(function() task.defer(updateCount) end)
     dashboardConnections[#dashboardConnections+1]=search:GetPropertyChangedSignal("Text"):Connect(filterControls)
-    openDashboard(2)
+    openDashboard(3)
     return function()
         for _,c in ipairs(dashboardConnections) do c:Disconnect() end
     end
