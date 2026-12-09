@@ -498,7 +498,7 @@ local function savePreferences()
         if ok then lastSaved = data end
     end
 end
-local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "\083\101\098\098\105\101\115\032\083\099\114\105\112\116\032\118\054\046\052" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 244 , 241 , 250 ) local muted = Color3 . fromRGB ( 171 , 168 , 186 ) local accent = Color3 . fromRGB ( 106 , 76 , 187 ) 
+local originalButton local titleLabel local foot for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\084\101\120\116\066\117\116\116\111\110" ) then originalButton = v elseif v : IsA ( "\084\101\120\116\076\097\098\101\108" ) then if string . find ( v . Text , "\083\101\098\098\105\101\115\032\083\099\114\105\112\116" , 1 , true ) then titleLabel = v else foot = v end end end if titleLabel then titleLabel . Text = "Sebbies Hitbox V5.9" end panel . BackgroundColor3 = Color3 . fromRGB ( 18 , 27 , 43 ) panel . BorderSizePixel = 0 if originalButton then originalButton . BackgroundColor3 = Color3 . fromRGB ( 35 , 126 , 235 ) originalButton . TextColor3 = Color3 . fromRGB ( 255 , 255 , 255 ) end local function add ( class , props , parent ) local obj = Instance . new ( class ) for prop , val in pairs ( props ) do obj [ prop ] = val end obj . Parent = parent return obj end local ink = Color3 . fromRGB ( 244 , 241 , 250 ) local muted = Color3 . fromRGB ( 171 , 168 , 186 ) local accent = Color3 . fromRGB ( 106 , 76 , 187 ) 
 panel . Size = UDim2 . new ( 0 , 370 , 0 , 355 ) panel . Position = UDim2 . new ( 0.5 , - 185 , 0.5 , - 177 ) for _ , v in ipairs ( panel : GetChildren ( ) ) do if v : IsA ( "\073\109\097\103\101\076\097\098\101\108" ) then v . Position = UDim2 . new ( 0 , 14 , 0 , 14 ) v . Size = UDim2 . new ( 0 , 43 , 0 , 43 ) installSebbiesLogo(v) end end if titleLabel then titleLabel . TextScaled = false titleLabel . TextSize = 22 titleLabel . Font = Enum . Font . GothamBold titleLabel . TextColor3 = ink titleLabel . TextXAlignment = Enum . TextXAlignment . Left titleLabel . Position = UDim2 . new ( 0 , 68 , 0 , 12 ) titleLabel . Size = UDim2 . new ( 1 , - 120 , 0 , 29 ) end if originalButton then originalButton . Position = UDim2 . new ( 0 , 15 , 0 , 88 ) originalButton . Size = UDim2 . new ( 1 , - 30 , 0 , 42 ) originalButton . Font = Enum . Font . GothamBold originalButton . TextSize = 18 originalButton . TextScaled = false originalButton . BorderSizePixel = 0 end local sizeDisplay = add("TextLabel",{
     Name="SebbiesSizeDisplay", Text="Hitbox Size: "..tostring(savedSize),
     BackgroundColor3=Color3.fromRGB(106,76,187), BorderSizePixel=0,
@@ -1477,7 +1477,7 @@ do
     if camera then dashboardConnections[#dashboardConnections+1]=camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitViewport) end
     fitViewport()
     if titleLabel then
-        titleLabel.Text="SEBBIES"
+        titleLabel.Text="Sebbies Hitbox V5.9"
         titleLabel.TextSize=24
         titleLabel.Position=UDim2.new(0,68,0,9)
         titleLabel.Size=UDim2.new(0,260,0,30)
@@ -1591,7 +1591,7 @@ do
         expansionSwitch.BackgroundColor3=expansionEnabled and accent or base
     end)
     local navButtons={}
-    local navTitles={"Player & Movement","Hitbox Training","Player Display"}
+    local navTitles={"Hitbox Training","Player Display","Player & Movement"}
     local descriptions={
         "Movement settings, player selection and session controls.",
         "Adjust training size and transparency.",
@@ -1655,6 +1655,12 @@ do
     dashboardConnections[#dashboardConnections+1]=players.PlayerRemoving:Connect(function() task.defer(updateCount) end)
     dashboardConnections[#dashboardConnections+1]=search:GetPropertyChangedSignal("Text"):Connect(filterControls)
     openDashboard(2)
+    pcall(function()
+        if titleLabel then titleLabel.Text="Sebbies Hitbox V5.9" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.9" end
+        selectCategory(true)
+        panel.Visible=true
+    end)
     return function()
         for _,c in ipairs(dashboardConnections) do c:Disconnect() end
     end
