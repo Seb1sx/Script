@@ -1,6 +1,6 @@
 --[[
-  MM2 Utilities v5
-  Cleaner professional UI, better farm & spawn logic
+  MM2 Utilities v6
+  Improved farm, teleports, and UI
   CTRL to toggle
 ]]
 
@@ -8,13 +8,14 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
 local TeleportService = game:GetService("TeleportService")
+local CollectionService = game:GetService("CollectionService")
 
 local me = Players.LocalPlayer
 local playerGui = me:WaitForChild("PlayerGui")
 
 local config = {
 	farm = false,
-	farmSpeed = 16,
+	farmSpeed = 18,
 	esp = false,
 	espNames = true,
 	hitbox = false,
@@ -24,11 +25,15 @@ local config = {
 	jumpOn = false,
 	jump = 50,
 	bagMax = 40,
-	underY = -28,
-	roofOffset = 42,
+	underY = -32,
+	roofOffset = 48,
 }
 
 local statusText = "Ready"
+local collected = 0
+local farming = false
+local lastCoin = nil
+local stuckTime = 0
 
 local function getChar()
 	local char = me.Character
@@ -43,20 +48,24 @@ local function setStatus(txt)
 end
 
 local function isMapLoaded()
-	if workspace:FindFirstChild("Map") or workspace:FindFirstChild("Arena") then return true end
-	local coins = workspace:FindFirstChild("CoinContainer") or workspace:FindFirstChild("Coins")
+	if workspace:FindFirstChild("Map") or workspace:FindFirstChild("Arena") or workspace:FindFirstChild("Game") then
+		return true
+	end
+	local coins = workspace:FindFirstChild("CoinContainer") or workspace:FindFirstChild("Coins") or workspace:FindFirstChild("coinContainer")
 	if coins and #coins:GetChildren() > 0 then return true end
 	for _, obj in ipairs(workspace:GetDescendants()) do
 		if obj:IsA("SpawnLocation") then
 			local full = obj:GetFullName():lower()
-			if not full:find("lobby") then return true end
+			if not full:find("lobby") and not full:find("vote") then
+				return true
+			end
 		end
 	end
 	return false
 end
 
 local function isInRound()
-	local coins = workspace:FindFirstChild("CoinContainer") or workspace:FindFirstChild("Coins")
+	local coins = workspace:FindFirstChild("CoinContainer") or workspace:FindFirstChild("Coins") or workspace:FindFirstChild("coinContainer")
 	if coins and #coins:GetChildren() > 0 then return true end
 	if workspace:FindFirstChild("Map") or workspace:FindFirstChild("Arena") then return true end
 	return false
@@ -89,7 +98,9 @@ local function getMapSpawns()
 	for _, obj in ipairs(workspace:GetDescendants()) do
 		if obj:IsA("SpawnLocation") then
 			local full = obj:GetFullName():lower()
-			if not full:find("lobby") then table.insert(spots, obj) end
+			if not full:find("lobby") and not full:find("vote") then
+				table.insert(spots, obj)
+			end
 		end
 	end
 	return spots
@@ -99,6 +110,7 @@ local function teleportTo(cf)
 	local _, hrp, hum = getChar()
 	if not hrp or not hum or hum.Health <= 0 then return false end
 	hrp.AssemblyLinearVelocity = Vector3.zero
+	hrp.AssemblyAngularVelocity = Vector3.zero
 	hrp.CFrame = cf
 	return true
 end
@@ -135,26 +147,23 @@ local function tpMap()
 	end
 end
 
--- Farm
-local collected = 0
-local farming = false
-local stuckTimer = 0
-
 local function findCoins()
 	local coins = {}
 	local cont = workspace:FindFirstChild("CoinContainer") or workspace:FindFirstChild("Coins") or workspace:FindFirstChild("coinContainer")
 	if cont then
 		for _, o in ipairs(cont:GetDescendants()) do
-			if o:IsA("BasePart") and o.Transparency < 0.95 then table.insert(coins, o) end
+			if o:IsA("BasePart") and o.Transparency < 0.95 and o.Name:lower():find("coin") then
+				table.insert(coins, o)
+			end
 		end
 	end
 	for _, o in ipairs(workspace:GetDescendants()) do
-		if o:IsA("BasePart") and o.Name:lower():find("coin") and o.Transparency < 0.9 then
+		if o:IsA("BasePart") and o.Name:lower():find("coin") and o.Transparency < 0.9 and not o:IsDescendantOf(me.Character or game) then
 			table.insert(coins, o)
 		end
 	end
 	pcall(function()
-		for _, o in ipairs(game:GetService("CollectionService"):GetTagged("Coin")) do
+		for _, o in ipairs(CollectionService:GetTagged("Coin")) do
 			if o:IsA("BasePart") then table.insert(coins, o) end
 		end
 	end)
@@ -164,7 +173,7 @@ end
 local function nearestCoin(pos)
 	local best, dist
 	for _, c in ipairs(findCoins()) do
-		if c.Parent then
+		if c.Parent and c.Transparency < 0.95 then
 			local d = (c.Position - pos).Magnitude
 			if not dist or d < dist then best, dist = c, d end
 		end
@@ -176,7 +185,9 @@ local function setNoclip(on)
 	local char = me.Character
 	if not char then return end
 	for _, p in ipairs(char:GetDescendants()) do
-		if p:IsA("BasePart") then p.CanCollide = not on end
+		if p:IsA("BasePart") then
+			p.CanCollide = not on
+		end
 	end
 end
 
@@ -203,6 +214,7 @@ local function doFarm(dt)
 			local _, _, hum = getChar()
 			standUp(hum)
 			farming = false
+			lastCoin = nil
 		end
 		return
 	end
@@ -220,12 +232,13 @@ local function doFarm(dt)
 		farming = true
 		setNoclip(true)
 		setStatus("Farm: going under map...")
-		hrp.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y + config.underY, hrp.Position.Z)
+		local targetY = hrp.Position.Y + config.underY
+		hrp.CFrame = CFrame.new(hrp.Position.X, targetY, hrp.Position.Z)
 		task.spawn(function()
-			for i = 1, 8 do
+			for i = 1, 10 do
 				if not config.farm then break end
 				layFlat(hrp, hum)
-				task.wait(0.1)
+				task.wait(0.08)
 			end
 		end)
 	end
@@ -236,39 +249,44 @@ local function doFarm(dt)
 	local coins = findCoins()
 	if #coins == 0 then
 		setStatus("Farm: waiting for coins...")
-		hrp.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y + config.underY, hrp.Position.Z)
+		local targetY = hrp.Position.Y + config.underY
+		hrp.CFrame = CFrame.new(hrp.Position.X, targetY, hrp.Position.Z)
 		return
 	end
 
 	if collected >= config.bagMax then
 		setStatus("Bag full - going to roof")
-		hrp.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y + config.roofOffset, hrp.Position.Z)
+		local targetY = hrp.Position.Y + config.roofOffset
+		hrp.CFrame = CFrame.new(hrp.Position.X, targetY, hrp.Position.Z)
 		return
 	end
 
 	local coin, dist = nearestCoin(hrp.Position)
 	if coin then
-		local approach = coin.Position + Vector3.new(0, config.underY * 0.35, 0)
+		lastCoin = coin
+		local approach = Vector3.new(coin.Position.X, coin.Position.Y + config.underY * 0.4, coin.Position.Z)
 		local dir = approach - hrp.Position
 		local d = dir.Magnitude
-		if d > 5 then
-			local step = math.min(d, config.farmSpeed * dt)
+		if d > 6 then
+			local step = math.min(d, config.farmSpeed * dt * 2)
 			hrp.CFrame = CFrame.new(hrp.Position + dir.Unit * step)
-			stuckTimer = 0
+			stuckTime = 0
 		else
-			hrp.CFrame = CFrame.new(coin.Position + Vector3.new(0, -1.2, 0))
-			stuckTimer = stuckTimer + dt
-			if stuckTimer > 0.35 then
-				hrp.CFrame = CFrame.new(coin.Position + Vector3.new(math.random(-2,2), -0.4, math.random(-2,2)))
-				stuckTimer = 0
+			hrp.CFrame = CFrame.new(coin.Position + Vector3.new(0, -1.5, 0))
+			stuckTime = stuckTime + dt
+			if stuckTime > 0.4 then
+				local nudge = Vector3.new(math.random(-3, 3), -0.5, math.random(-3, 3))
+				hrp.CFrame = CFrame.new(coin.Position + nudge)
+				stuckTime = 0
 			end
-			if dist and dist < 7 then
+			if dist and dist < 8 then
 				collected = collected + 1
 				setStatus("Farming " .. collected .. "/" .. config.bagMax)
 			end
 		end
 	else
-		hrp.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y + config.underY, hrp.Position.Z)
+		local targetY = hrp.Position.Y + config.underY
+		hrp.CFrame = CFrame.new(hrp.Position.X, targetY, hrp.Position.Z)
 	end
 end
 
@@ -364,7 +382,7 @@ end
 
 -- UI
 local gui = Instance.new("ScreenGui")
-gui.Name = "MM2UtilV5"
+gui.Name = "MM2UtilV6"
 gui.ResetOnSpawn = false
 gui.Parent = playerGui
 
@@ -398,7 +416,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -40, 1, 0)
 title.Position = UDim2.new(0, 14, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "MM2 Utilities"
+title.Text = "MM2 Utilities v6"
 title.Font = Enum.Font.GothamBold
 title.TextSize = 16
 title.TextColor3 = Color3.new(1,1,1)
@@ -505,6 +523,7 @@ local function addToggle(label, key)
 			local _, _, hum = getChar()
 			standUp(hum)
 			farming = false
+			lastCoin = nil
 		end
 		setStatus(label .. (config[key] and " enabled" or " disabled"))
 	end)
@@ -637,5 +656,5 @@ UIS.InputBegan:Connect(function(input, gpe)
 	end
 end)
 
-setStatus("MM2 Utilities v5 loaded  |  CTRL toggles menu")
-print("MM2 Utilities v5 loaded")
+setStatus("MM2 Utilities v6 loaded  |  CTRL toggles menu")
+print("MM2 Utilities v6 loaded")
