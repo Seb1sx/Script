@@ -1,6 +1,6 @@
 --[[
-  MM2 Utilities v6
-  Improved farm, teleports, and UI
+  MM2 Utilities v7
+  More options, better farm & teleports
   CTRL to toggle
 ]]
 
@@ -27,6 +27,9 @@ local config = {
 	bagMax = 40,
 	underY = -32,
 	roofOffset = 48,
+	noclip = false,
+	fly = false,
+	flySpeed = 50,
 }
 
 local statusText = "Ready"
@@ -34,6 +37,7 @@ local collected = 0
 local farming = false
 local lastCoin = nil
 local stuckTime = 0
+local flying = false
 
 local function getChar()
 	local char = me.Character
@@ -290,6 +294,36 @@ local function doFarm(dt)
 	end
 end
 
+-- Fly
+local function doFly(dt)
+	if not config.fly then
+		if flying then
+			local _, hrp, hum = getChar()
+			if hum then hum.PlatformStand = false end
+			flying = false
+		end
+		return
+	end
+	local _, hrp, hum = getChar()
+	if not hrp or not hum then return end
+	if not flying then
+		flying = true
+		hum.PlatformStand = true
+	end
+	local move = Vector3.zero
+	if UIS:IsKeyDown(Enum.KeyCode.W) then move = move + hrp.CFrame.LookVector end
+	if UIS:IsKeyDown(Enum.KeyCode.S) then move = move - hrp.CFrame.LookVector end
+	if UIS:IsKeyDown(Enum.KeyCode.A) then move = move - hrp.CFrame.RightVector end
+	if UIS:IsKeyDown(Enum.KeyCode.D) then move = move + hrp.CFrame.RightVector end
+	if UIS:IsKeyDown(Enum.KeyCode.Space) then move = move + Vector3.new(0,1,0) end
+	if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then move = move - Vector3.new(0,1,0) end
+	if move.Magnitude > 0 then
+		hrp.AssemblyLinearVelocity = move.Unit * config.flySpeed
+	else
+		hrp.AssemblyLinearVelocity = Vector3.zero
+	end
+end
+
 -- ESP
 local espFolder = Instance.new("Folder")
 espFolder.Name = "MM2_ESP"
@@ -382,13 +416,13 @@ end
 
 -- UI
 local gui = Instance.new("ScreenGui")
-gui.Name = "MM2UtilV6"
+gui.Name = "MM2UtilV7"
 gui.ResetOnSpawn = false
 gui.Parent = playerGui
 
 local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 340, 0, 460)
-main.Position = UDim2.new(0.5, -170, 0.5, -230)
+main.Size = UDim2.new(0, 360, 0, 500)
+main.Position = UDim2.new(0.5, -180, 0.5, -250)
 main.BackgroundColor3 = Color3.fromRGB(14, 14, 20)
 main.BorderSizePixel = 0
 main.Active = true
@@ -416,7 +450,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -40, 1, 0)
 title.Position = UDim2.new(0, 14, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "MM2 Utilities v6"
+title.Text = "MM2 Utilities v7"
 title.Font = Enum.Font.GothamBold
 title.TextSize = 16
 title.TextColor3 = Color3.new(1,1,1)
@@ -525,6 +559,7 @@ local function addToggle(label, key)
 			farming = false
 			lastCoin = nil
 		end
+		if key == "noclip" then setNoclip(config.noclip) end
 		setStatus(label .. (config[key] and " enabled" or " disabled"))
 	end)
 	return btn
@@ -596,9 +631,12 @@ addToggle("ESP", "esp")
 addToggle("Hitbox Expander", "hitbox")
 addToggle("WalkSpeed", "speedOn")
 addToggle("JumpPower", "jumpOn")
+addToggle("Noclip", "noclip")
+addToggle("Fly", "fly")
 addSlider("Hitbox Size", "hitboxSize", 4, 22, 1)
 addSlider("Walk Speed", "speed", 16, 45, 1)
 addSlider("Jump Power", "jump", 50, 130, 5)
+addSlider("Fly Speed", "flySpeed", 20, 120, 5)
 
 addSection("MISC")
 addButton("Rejoin", function()
@@ -636,7 +674,10 @@ RunService.Heartbeat:Connect(function(dt)
 		jumpSet = false
 	end
 
+	if config.noclip then setNoclip(true) end
+
 	doFarm(dt)
+	doFly(dt)
 
 	if config.hitbox then applyHitbox(true) end
 	updateStatusLabel()
@@ -656,5 +697,5 @@ UIS.InputBegan:Connect(function(input, gpe)
 	end
 end)
 
-setStatus("MM2 Utilities v6 loaded  |  CTRL toggles menu")
-print("MM2 Utilities v6 loaded")
+setStatus("MM2 Utilities v7 loaded  |  CTRL toggles menu")
+print("MM2 Utilities v7 loaded")
