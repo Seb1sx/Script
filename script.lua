@@ -587,7 +587,7 @@ local function option(y,title,detail)
     add("TextLabel",{Text=detail,BackgroundTransparency=1,TextColor3=muted,
         Font=Enum.Font.Gotham,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,
         Position=UDim2.new(0,12,0,32),Size=UDim2.new(1,-105,0,18)},row)
-    local toggle=add("TextButton",{BackgroundColor3=base,BorderSizePixel=0,TextColor3=ink,
+    local toggle=add("TextButton",{Text="OFF",BackgroundColor3=base,BorderSizePixel=0,TextColor3=ink,
         Font=Enum.Font.GothamBold,TextSize=13,Position=UDim2.new(1,-82,0,14),
         Size=UDim2.new(0,70,0,34)},row)
     round(toggle)
@@ -1172,8 +1172,37 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
-    -- Autofarm / Round Farm controls (V6.7)
+    -- Autofarm / Round Farm controls (V6.8)
     section("AUTO FARM")
+    -- Farm mode selector
+    local modeCard=add("Frame",{BackgroundColor3=Color3.fromRGB(33,32,44),BorderSizePixel=0,
+        Size=UDim2.new(1,0,0,52)},scroll);round(modeCard,8)
+    add("TextLabel",{Text="Farm Mode",TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=12,
+        TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,
+        Position=UDim2.new(0,10,0,4),Size=UDim2.new(1,-20,0,16)},modeCard)
+    local modes={"Nearest","Random","XP + Nearest"}
+    local modeButtons={}
+    local function refreshModes()
+        for i,m in ipairs(modes) do
+            local b=modeButtons[i]
+            local on=config.farmMode==m
+            b.BackgroundColor3=on and accent or base
+            b.TextColor3=on and ink or muted
+        end
+    end
+    for i,m in ipairs(modes) do
+        local b=add("TextButton",{Text=m,TextColor3=ink,Font=Enum.Font.GothamBold,TextSize=10,
+            BorderSizePixel=0,Position=UDim2.new(0,10+(i-1)*105,0,24),Size=UDim2.new(0,98,0,22)},modeCard)
+        round(b,6)
+        modeButtons[i]=b
+        b.MouseButton1Click:Connect(function()
+            config.farmMode=m
+            refreshModes()
+            saveMM2()
+            say("Farm mode: "..m)
+        end)
+    end
+    refreshModes()
     toggle("Coin Farm","farm",function(on)
         if on then
             local waiting = false
@@ -1363,7 +1392,7 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V6.7: speed, jump, fly, and farm heartbeat
+    -- V6.8: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
         local char,root,hum=localCharacter()
         if not root or not hum or hum.Health<=0 then
@@ -1432,6 +1461,11 @@ do
         end
 
         -- Farm with noclip
+        if config.farm and inLobby() then
+            config.farm=false
+            stopMovement()
+            say("Round ended — farm stopped")
+        end
         if config.farm and not fly then
             pcall(updateFarm,dt,root,hum)
             -- Noclip while farming so it can go through walls / under the map
@@ -1697,7 +1731,7 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            -- V6.7: restored basic coin selection loop
+            -- V6.8: restored basic coin selection loop
             if config.farm and not fly then
                 local char,root,hum=localCharacter()
                 if root and hum and hum.Health>0 and not moveTarget then
@@ -1740,7 +1774,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V6.7"
+        subtitle.Text="CONTROL CENTER  /  V6.8"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1756,7 +1790,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V6.7",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V6.8",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1964,7 +1998,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.7" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.8" end
         filterControls()
     end
     for index=1,#navTitles do
@@ -2384,6 +2418,7 @@ end
 local function apply()
     updateToggles();savePreferences();pcall(syncDisplay)
 end
+pcall(updateToggles)
 hitboxToggle.MouseButton1Click:Connect(function() showHitboxOutline=not showHitboxOutline;apply() end)
 namesToggle.MouseButton1Click:Connect(function() showNames=not showNames;apply() end)
 local function cleanup()
