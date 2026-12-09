@@ -382,9 +382,10 @@ local function canExpandRoot(root)
     if not expansionEnabled or not root or not isLivingCharacter(root.Parent) then return false end
     local players=game:GetService("Players")
     local owner=players:GetPlayerFromCharacter(root.Parent)
-    return owner~=nil and owner~=players.LocalPlayer and owner.Character==root.Parent
-        and owner.Character:FindFirstChild("HumanoidRootPart")==root
-        and not inLobby()
+    if not owner or owner==players.LocalPlayer or owner.Character~=root.Parent then return false end
+    if inLobby() then return false end
+    local role=resolveRole(owner)
+    return role=="murderer" or role=="sheriff"
 end
 -- Local-only hitbox parts (anchored). Never weld/parent physics to other players
 -- or resize their HumanoidRootPart — that freezes them / teleports them on screen.
@@ -429,16 +430,17 @@ local function applyEnemyHitboxProperty(root,property,value)
     end
     if property=="Size" and typeof(value)=="Vector3" then
         hb.Size=value
-    elseif property=="Transparency" then
-        hb.Transparency=1
     end
+    local trans=math.clamp(tonumber(_G.SebbiesHitboxTransparency) or 0.4,0,0.95)
     pcall(function()
         hb.Anchored=true
         hb.CanCollide=false
         hb.CanQuery=true
         hb.CanTouch=true
         hb.Massless=true
-        hb.Transparency=1
+        hb.Transparency=trans
+        hb.Color=Color3.fromRGB(80,170,255)
+        hb.Material=Enum.Material.Neon
         if root and root.Parent then
             hb.CFrame=root.CFrame
         end
@@ -1170,7 +1172,7 @@ do
     local function goMap()
         say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
     end
-    -- Autofarm / Round Farm controls (V6.4)
+    -- Autofarm / Round Farm controls (V6.6)
     section("AUTO FARM")
     toggle("Coin Farm","farm",function(on)
         if on then
@@ -1361,7 +1363,7 @@ do
         teleport:TeleportToPlaceInstance(game.PlaceId,game.JobId,me)
     end)
     -- Frame-level movement is limited to local character and is restored on stop.
-    -- V6.4: speed, jump, fly, and farm heartbeat
+    -- V6.6: speed, jump, fly, and farm heartbeat
     local connection=RunService.Heartbeat:Connect(function(dt)
         local char,root,hum=localCharacter()
         if not root or not hum or hum.Health<=0 then
@@ -1696,7 +1698,7 @@ do
     local nextBagCheck=0
     task.spawn(function()
         while running and panel.Parent do
-            -- V6.4: restored basic coin selection loop
+            -- V6.6: restored basic coin selection loop
             if config.farm and not fly then
                 local char,root,hum=localCharacter()
                 if root and hum and hum.Health>0 and not moveTarget then
@@ -1739,7 +1741,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V6.4"
+        subtitle.Text="CONTROL CENTER  /  V6.6"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1755,7 +1757,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V6.4",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V6.6",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1963,7 +1965,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.4" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V6.6" end
         filterControls()
     end
     for index=1,#navTitles do
@@ -2095,6 +2097,10 @@ local function clearCharacterOutline(record)
     end
 end
 local function clearHitbox(record)
+    if record.hitboxPart then record.hitboxPart:Destroy() end
+    record.hitboxPart=nil
+    if record.hitboxHL then record.hitboxHL:Destroy() end
+    record.hitboxHL=nil
     if record.hitboxBox then record.hitboxBox:Destroy() end
     record.hitboxBox=nil
     if record.edges then for _,edge in ipairs(record.edges) do edge:Destroy() end end
@@ -2121,25 +2127,51 @@ local function dispose(record)
 end
 local function syncHitbox(record,root,color)
     if not root then clearHitbox(record);return end
-    local saved=originalHitboxProperties[root]
-    local adornee=root
-    if saved and saved.hitboxPart and saved.hitboxPart.Parent then
-        adornee=saved.hitboxPart
-        pcall(function()
-            adornee.Anchored=true
-            adornee.CFrame=root.CFrame
-        end)
+    local owner=players:GetPlayerFromCharacter(root.Parent)
+    local role=owner and resolveRole(owner)
+    if role~="murderer" and role~="sheriff" then
+        clearHitbox(record)
+        return
     end
-    if not record.hitboxBox or not record.hitboxBox.Parent or record.hitboxBox.Adornee~=adornee then
-        if record.hitboxBox then record.hitboxBox:Destroy() end
-        record.hitboxBox=add("SelectionBox",{
-            Name="SebbiesHitboxBox",Adornee=adornee,Color3=color,
-            LineThickness=0.06,SurfaceTransparency=1,Transparency=0
-        },overlays)
-        pcall(function() record.hitboxBox.AlwaysOnTop = true end)
-    else
-        record.hitboxBox.Color3=color
-        record.hitboxBox.Visible=true
+    local size=math.clamp(tonumber(_G.HeadSize) or 10,5,25)
+    local trans=math.clamp(tonumber(_G.SebbiesHitboxTransparency) or 0.4,0,0.9)
+    local folder=workspace:FindFirstChild("SebbiesHitboxParts")
+    if not folder then
+        folder=Instance.new("Folder")
+        folder.Name="SebbiesHitboxParts"
+        folder.Parent=workspace
+    end
+    if not record.hitboxPart or not record.hitboxPart.Parent then
+        if record.hitboxPart then record.hitboxPart:Destroy() end
+        record.hitboxPart=Instance.new("Part")
+        record.hitboxPart.Name="SebbiesVisibleHitbox"
+        record.hitboxPart.Anchored=true
+        record.hitboxPart.CanCollide=false
+        record.hitboxPart.CanQuery=false
+        record.hitboxPart.CanTouch=false
+        record.hitboxPart.Massless=true
+        record.hitboxPart.CastShadow=false
+        record.hitboxPart.Material=Enum.Material.Neon
+        record.hitboxPart.Parent=folder
+        local hl=Instance.new("Highlight")
+        hl.Name="SebbiesHitboxHL"
+        hl.Adornee=record.hitboxPart
+        hl.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
+        hl.FillTransparency=trans
+        hl.OutlineTransparency=0
+        hl.OutlineColor=color
+        hl.FillColor=color
+        hl.Parent=overlays
+        record.hitboxHL=hl
+    end
+    record.hitboxPart.Size=Vector3.new(size,size,size)
+    record.hitboxPart.CFrame=root.CFrame
+    record.hitboxPart.Transparency=trans
+    record.hitboxPart.Color=color
+    if record.hitboxHL then
+        record.hitboxHL.FillTransparency=trans
+        record.hitboxHL.FillColor=color
+        record.hitboxHL.OutlineColor=color
     end
 end
 local function isFullyInvisible(character)
