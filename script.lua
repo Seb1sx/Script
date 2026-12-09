@@ -313,6 +313,18 @@ local function teamRelation(me,other)
     return "neutral"
 end
 local expansionEnabled = false
+-- Clean leftover broken hitbox parts from older versions
+pcall(function()
+    local f=workspace:FindFirstChild("SebbiesHitboxParts")
+    if f then f:Destroy() end
+    for _,plr in ipairs(game:GetService("Players"):GetPlayers()) do
+        local ch=plr.Character
+        if ch then
+            local hb=ch:FindFirstChild("SebbiesHitboxPart")
+            if hb then hb:Destroy() end
+        end
+    end
+end)
 local canShowOutline -- defined with the player display helpers below
 local deadCharacters=setmetatable({},{__mode="k"})
 local expansionTag="SebbiesExpandedRoot"
@@ -372,9 +384,12 @@ local function restoreHitbox(root)
     if not saved then return end
     originalHitboxProperties[root]=nil
     if saved.deathConnection then saved.deathConnection:Disconnect() end
-    -- Only destroy our local anchored part. Never touch the remote character.
+    for _,key in ipairs(managedProperties) do
+        if saved[key]~=nil then pcall(function() root[key]=saved[key] end) end
+    end
     pcall(function()
-        if saved.hitboxPart then saved.hitboxPart:Destroy() end
+        if saved.CanTouch~=nil then root.CanTouch=saved.CanTouch end
+        if saved.Massless~=nil then root.Massless=saved.Massless end
     end)
     clearExpansionMarker(root)
 end
@@ -386,17 +401,23 @@ local function canExpandRoot(root)
         and owner.Character:FindFirstChild("HumanoidRootPart")==root
         and not inLobby() and canShowOutline and canShowOutline(owner)
 end
--- Local-only hitbox parts (anchored). Never weld/parent physics to other players
--- or resize their HumanoidRootPart — that freezes them / teleports them on screen.
 local function applyEnemyHitboxProperty(root,property,value)
     if not canExpandRoot(root) then restoreHitbox(root);return end
     local saved=originalHitboxProperties[root]
     if not saved then
-        saved={mode="anchored"}
+        saved={}
+        for _,key in ipairs(managedProperties) do
+            local ok,original=pcall(function() return root[key] end)
+            if ok then saved[key]=original end
+        end
+        pcall(function()
+            saved.CanTouch=root.CanTouch
+            saved.Massless=root.Massless
+        end)
         originalHitboxProperties[root]=saved
         markExpansion(root,saved)
         local character=root.Parent
-        local humanoid=character and character:FindFirstChildOfClass("Humanoid")
+        local humanoid=character:FindFirstChildOfClass("Humanoid")
         if humanoid then
             saved.deathConnection=humanoid.Died:Connect(function()
                 deadCharacters[character]=true
@@ -404,44 +425,12 @@ local function applyEnemyHitboxProperty(root,property,value)
             end)
         end
     end
-    local hb=saved.hitboxPart
-    if not hb or not hb.Parent then
-        hb=Instance.new("Part")
-        hb.Name="SebbiesHitboxPart"
-        hb.Anchored=true
-        hb.CanCollide=false
-        hb.CanQuery=true
-        hb.CanTouch=true
-        hb.Massless=true
-        hb.Transparency=1
-        hb.CastShadow=false
-        hb.Material=Enum.Material.SmoothPlastic
-        hb.Size=Vector3.new(10,10,10)
-        hb.CFrame=root.CFrame
-        local folder=workspace:FindFirstChild("SebbiesHitboxParts")
-        if not folder then
-            folder=Instance.new("Folder")
-            folder.Name="SebbiesHitboxParts"
-            folder.Parent=workspace
-        end
-        hb.Parent=folder
-        saved.hitboxPart=hb
-    end
-    if property=="Size" and typeof(value)=="Vector3" then
-        hb.Size=value
-    elseif property=="Transparency" then
-        hb.Transparency=1
-    end
+    root[property]=value
+    -- Guns: CanQuery. Knives: CanTouch. Only HumanoidRootPart — no limb resize, no welds.
     pcall(function()
-        hb.Anchored=true
-        hb.CanCollide=false
-        hb.CanQuery=true
-        hb.CanTouch=true
-        hb.Massless=true
-        hb.Transparency=1
-        if root and root.Parent then
-            hb.CFrame=root.CFrame
-        end
+        root.CanQuery=true
+        root.CanTouch=true
+        root.Massless=true
     end)
 end
 local function restoreClonedExpansion(root)
@@ -947,273 +936,6 @@ do
     end
     -- V5.0: collision Stepped disabled
     local collisionConnection=RunService.Stepped:Connect(function() end)
-    local function stopMovement()
-        -- Exit the explicitly authorized training tunnel at the last safe
-        -- surface position, instead of releasing gravity below the terrain.
-        if undergroundRoute and farmRoot and farmRoot.Parent and farmSafeReturn
-            and undergroundRoute.root==farmRoot and motion and motion.hum.Health>0 then
-            farmRoot.CFrame=CFrame.new(farmSafeReturn)
-            farmRoot.AssemblyLinearVelocity=Vector3.zero
-            farmRoot.AssemblyAngularVelocity=Vector3.zero
-        end
-        undergroundRoute=nil;farmSafeReturn=nil
-        moveTarget=nil;farmArrival=nil;farmRoot=nil
-        if motion and motion.mode=="farm" then releaseMotion() end
-    end
-    local function objectPart(object)
-        if not object then return nil end
-        if object:IsA("BasePart") then return object end
-        if object:IsA("Model") and object.PrimaryPart then return object.PrimaryPart end
-        return object:FindFirstChildWhichIsA("BasePart",true)
-    end
-    local function findNamed(container,names)
-        if not container then return nil end
-        for _,name in ipairs(names) do
-            local obj=container:FindFirstChild(name,true)
-            if obj then return obj end
-        end
-    end
-    local function teleportTo(destination)
-        local _,root,hum=localCharacter()
-        if not root or not hum or hum.Health<=0 or not destination then return false end
-        local cf
-        if typeof(destination)=="CFrame" then cf=destination
-        elseif destination:IsA("BasePart") and destination:IsDescendantOf(workspace) then
-            local height=destination.Size.Y*0.5+hum.HipHeight+root.Size.Y*0.5+0.3
-            cf=CFrame.new(destination.Position+Vector3.new(0,math.max(3,height),0))
-        else return false end
-        stopMovement()
-        if fly and disableFly then disableFly() end
-        teleportPauseUntil=os.clock()+2
-        pendingSpawn=false
-        releaseMotion()
-        hum.PlatformStand=false;hum.Sit=false
-        root.CFrame=CFrame.new(cf.Position)
-        root.AssemblyLinearVelocity=Vector3.zero
-        root.AssemblyAngularVelocity=Vector3.zero
-        pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-        return true
-    end
-    local function normalized(name) return name:lower():gsub("[^%w]","") end
-    local function namedInsensitive(scope,names)
-        if not scope then return nil end
-        local keys={}
-        for _,name in ipairs(names) do keys[normalized(name)]=true end
-        for _,item in ipairs(scope:GetDescendants()) do
-            if keys[normalized(item.Name)] then return item end
-        end
-    end
-    local function isLobbyObject(obj)
-        while obj and obj~=workspace do
-            local name=normalized(obj.Name)
-            if name:find("lobby",1,true) or name:find("waitingroom",1,true) then return true end
-            obj=obj.Parent
-        end
-        return false
-    end
-    local spawnNames={spawn=true,spawns=true,spawnpoint=true,spawnpoints=true,
-        spawnlocation=true,spawnlocations=true,spawnposition=true,spawnpositions=true,
-        playerspawn=true,playerspawns=true,playerspawnpoint=true,playerspawnpoints=true,
-        lobbyspawn=true,lobbyspawns=true,lobbyspawnpoint=true,lobbyspawnlocation=true,
-        mapspawn=true,mapspawns=true,roundspawn=true,roundspawns=true}
-    local function spawnMarkers(scope)
-        local result={}
-        if not scope then return result end
-        if scope:IsA("BasePart") and (scope:IsA("SpawnLocation") or spawnNames[normalized(scope.Name)]) then
-            result[#result+1]=scope
-        end
-        for _,obj in ipairs(scope:GetDescendants()) do
-            if obj:IsA("BasePart") then
-                local name=normalized(obj.Name)
-                local named=spawnNames[name] or name:match("^spawn%d+$") or name:match("^playerspawn%d+$") or name:match("^spawnpoint%d+$")
-                local ancestor=obj.Parent
-                while not named and ancestor and ancestor~=scope and ancestor~=workspace do
-                    if spawnNames[normalized(ancestor.Name)] then named=true end
-                    ancestor=ancestor.Parent
-                end
-                if obj:IsA("SpawnLocation") or named then result[#result+1]=obj end
-            end
-        end
-        return result
-    end
-    local function pickSpawn(list,filter)
-        local actual,markers={},{}
-        for _,part in ipairs(list) do
-            if part:IsDescendantOf(workspace) and (not filter or filter(part)) then
-                if part:IsA("SpawnLocation") then
-                    if part.Enabled then actual[#actual+1]=part end
-                else markers[#markers+1]=part end
-            end
-        end
-        if #actual>0 then return actual[math.random(#actual)] end
-        if #markers>0 then return markers[math.random(#markers)] end
-    end
-    local cachedCoins,nextCoinSearch
-    local function coinContainer()
-        if cachedCoins and cachedCoins:IsDescendantOf(workspace) then return cachedCoins end
-        if nextCoinSearch and os.clock()<nextCoinSearch then return nil end
-        nextCoinSearch=os.clock()+1.25
-        cachedCoins=findNamed(workspace,{"CoinContainer","CoinContainer_Server"})
-            or namedInsensitive(workspace,{"CoinContainer","CoinContainer_Server","CoinContainerClient","CoinContainer_Client"})
-        return cachedCoins
-    end
-    local function activeMapScope(container)
-        local map=namedInsensitive(workspace,{"Map","CurrentMap","ActiveMap","RoundMap"})
-        if map and not isLobbyObject(map) then return map end
-        if container then
-            local scope=container.Parent
-            if scope and scope~=workspace then return scope end
-        end
-    end
-    local function lobbyPart()
-        local respawn
-        pcall(function() respawn=me.RespawnLocation end)
-        local container=coinContainer()
-        local map=activeMapScope(container)
-        if respawn and respawn:IsA("SpawnLocation") and respawn:IsDescendantOf(workspace)
-            and (isLobbyObject(respawn) or not map or not respawn:IsDescendantOf(map)) then
-            return respawn
-        end
-        local marked=pickSpawn(spawnMarkers(workspace),function(p) return isLobbyObject(p) end)
-        if marked then return marked end
-        if lobbyReturn then return lobbyReturn end
-        -- Some experiences use an unnamed SpawnLocation as their reset spawn.
-        local global={}
-        for _,part in ipairs(spawnMarkers(workspace)) do
-            if part:IsA("SpawnLocation") and part.Enabled and (not map or not part:IsDescendantOf(map)) then
-                global[#global+1]=part
-            end
-        end
-        if #global==1 then return global[1] end
-        local _,root,hum=localCharacter()
-        if inLobby() and root and hum and hum.Health>0 and hum.FloorMaterial~=Enum.Material.Air and not motion then
-            return CFrame.new(root.Position)
-        end
-    end
-    local function mapPart()
-        local container=coinContainer()
-        local map=activeMapScope(container)
-        while map and map~=workspace do
-            local marker=pickSpawn(spawnMarkers(map),function(part) return not isLobbyObject(part) end)
-            if marker then return marker end
-            map=map.Parent
-        end
-        if container and mapReturn and mapReturnContainer==container then return mapReturn end
-        return nil
-    end
-    local function droppedGun()
-        return objectPart(findNamed(workspace,{"GunDrop","DroppedGun","DroppedSheriffGun"}))
-    end
-    local lastGunAttempt=0
-    local function tryGunPickup(root,gun)
-        if not gun or not root or os.clock()-lastGunAttempt<1 then return end
-        lastGunAttempt=os.clock()
-        local fired=false
-        if type(firetouchinterest)=="function" then
-            local ok=pcall(function() firetouchinterest(root,gun,0);firetouchinterest(root,gun,1) end)
-            fired=ok
-        elseif type(fireproximityprompt)=="function" then
-            local prompt=gun:FindFirstChildWhichIsA("ProximityPrompt",true)
-            if not prompt and gun.Parent then prompt=gun.Parent:FindFirstChildWhichIsA("ProximityPrompt",true) end
-            if prompt then fired=pcall(fireproximityprompt,prompt) end
-        end
-        if fired then say("Gun pickup requested") else say("Remote pickup unsupported by executor / gun") end
-    end
-    local function goLobby()
-        say(teleportTo(lobbyPart()) and "Moved to lobby spawn" or "Lobby spawn not loaded yet")
-    end
-    local function goMap()
-        say(teleportTo(mapPart()) and "Moved to map spawn" or "Map spawn not loaded yet")
-    end
-    scroll=playerScroll
-    section("PLAYER UTILITIES")
-    local chosenId
-    local choose=action("Choose player  >")
-    picker=add("Frame",{Name="SebbiesPlayerPicker",BackgroundColor3=Color3.fromRGB(32,30,43),BorderSizePixel=0,
-        Position=UDim2.new(0,0,0,43),Size=UDim2.new(1,0,1,-74),Visible=false},utilities);round(picker,10)
-    add("UIStroke",{Color=Color3.fromRGB(75,66,101),Thickness=1},picker)
-    add("TextLabel",{Text="Select player",Font=Enum.Font.GothamBold,TextColor3=ink,TextSize=16,
-        TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,Position=UDim2.new(0,12,0,8),Size=UDim2.new(1,-58,0,28)},picker)
-    local pickerClose=add("TextButton",{Text="X",Font=Enum.Font.GothamBold,TextColor3=ink,TextSize=13,
-        BackgroundColor3=base,BorderSizePixel=0,Position=UDim2.new(1,-39,0,9),Size=UDim2.new(0,30,0,28)},picker);round(pickerClose)
-    local searchBox=add("TextBox",{Text="",PlaceholderText="Search names...",ClearTextOnFocus=false,
-        Font=Enum.Font.Gotham,TextColor3=ink,TextSize=13,BackgroundColor3=Color3.fromRGB(42,39,55),BorderSizePixel=0,
-        Position=UDim2.new(0,10,0,44),Size=UDim2.new(1,-20,0,34)},picker);round(searchBox)
-    local rosterList=add("ScrollingFrame",{BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.new(0,10,0,86),
-        Size=UDim2.new(1,-20,1,-96),CanvasSize=UDim2.new(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y,
-        ScrollBarThickness=4,ScrollBarImageColor3=accent},picker)
-    add("UIListLayout",{Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder},rosterList)
-    add("UIPadding",{PaddingRight=UDim.new(0,7),PaddingBottom=UDim.new(0,4)},rosterList)
-    local friends={}
-    local pendingFriends={}
-    local rosterRows={}
-    local function closePicker()
-        picker.Visible=false;scroll.Visible=true
-    end
-    pickerClose.MouseButton1Click:Connect(closePicker)
-    local renderRoster,rosterQueued
-    local function scheduleRoster()
-        if rosterQueued then return end
-        rosterQueued=true
-        task.defer(function()
-            rosterQueued=false
-            if running and picker.Parent and picker.Visible and renderRoster then renderRoster() end
-        end)
-    end
-    local function queryFriend(p)
-        if p==me or friends[p.UserId]~=nil or pendingFriends[p.UserId] then return end
-        pendingFriends[p.UserId]=true
-        task.spawn(function()
-            local ok,yes=pcall(function() return me:IsFriendsWith(p.UserId) end)
-            pendingFriends[p.UserId]=nil
-            friends[p.UserId]=ok and yes==true or false
-            scheduleRoster()
-        end)
-    end
-    renderRoster=function()
-        for _,item in ipairs(rosterRows) do item:Destroy() end
-        rosterRows={}
-        local query=searchBox.Text:lower()
-        local roster={}
-        for _,p in ipairs(players:GetPlayers()) do
-            queryFriend(p)
-            if query=="" or p.Name:lower():find(query,1,true) or p.DisplayName:lower():find(query,1,true) then roster[#roster+1]=p end
-        end
-        table.sort(roster,function(a,b)
-            if a==b then return false end
-            local af,bf=friends[a.UserId]==true,friends[b.UserId]==true
-            if af~=bf then return af end
-            if a==me or b==me then return b==me end
-            return a.Name:lower()<b.Name:lower()
-        end)
-        for index,p in ipairs(roster) do
-            local isFriend=friends[p.UserId]==true
-            local playerId=p.UserId
-            local item=add("TextButton",{Text="",BackgroundColor3=Color3.fromRGB(30,45,64),BorderSizePixel=0,
-                Size=UDim2.new(1,0,0,46),LayoutOrder=index,AutoButtonColor=p~=me},rosterList);round(item,7)
-            if isFriend or chosenId==playerId then
-                add("UIStroke",{Color=isFriend and green or accent,Thickness=1.4},item)
-            end
-            add("TextLabel",{Text=p.DisplayName..(p==me and " (you)" or isFriend and "  [Friend]" or ""),
-                BackgroundTransparency=1,Font=Enum.Font.GothamBold,TextColor3=isFriend and green or ink,
-                TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd,
-                Position=UDim2.new(0,9,0,4),Size=UDim2.new(1,-18,0,20)},item)
-            add("TextLabel",{Text="@"..p.Name,BackgroundTransparency=1,Font=Enum.Font.Gotham,TextColor3=muted,
-                TextSize=10,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd,
-                Position=UDim2.new(0,9,0,25),Size=UDim2.new(1,-18,0,15)},item)
-            rosterRows[#rosterRows+1]=item
-            item.MouseButton1Click:Connect(function()
-                if p==me then say("Select another player");return end
-                chosenId=playerId
-                choose.Text="@"..p.Name.."  >"
-                choose.TextColor3=isFriend and green or ink
-                closePicker();say("Selected @"..p.Name)
-            end)
-        end
-    end
-    choose.MouseButton1Click:Connect(function()
-        scroll.Visible=false;picker.Visible=true;searchBox.Text="";renderRoster()
-    end)
     searchBox:GetPropertyChangedSignal("Text"):Connect(function() if picker.Visible then renderRoster() end end)
     local rosterAdded=players.PlayerAdded:Connect(function() if picker.Visible then scheduleRoster() end end)
     local rosterRemoving=players.PlayerRemoving:Connect(function(p)
@@ -1501,7 +1223,7 @@ do
     if subtitle then
         subtitle.Position=UDim2.new(0,69,0,38)
         subtitle.Size=UDim2.new(0,300,0,16)
-        subtitle.Text="CONTROL CENTER  /  V5.7"
+        subtitle.Text="CONTROL CENTER  /  V5.8"
     end
     close.Text="X";close.TextSize=15
     close.Position=UDim2.new(1,-48,0,14);close.Size=UDim2.new(0,34,0,34)
@@ -1517,7 +1239,7 @@ do
         hotkey.Position=UDim2.new(0,14,1,-26);hotkey.Size=UDim2.new(0,155,0,18)
         hotkey.TextXAlignment=Enum.TextXAlignment.Left
     end
-    local versionBadge=add("TextLabel",{Text="V5.7",BackgroundColor3=Color3.fromRGB(41,35,63),
+    local versionBadge=add("TextLabel",{Text="V5.8",BackgroundColor3=Color3.fromRGB(41,35,63),
         TextColor3=Color3.fromRGB(194,177,255),TextSize=11,Font=Enum.Font.GothamBold,
         Position=UDim2.new(1,-112,0,18),Size=UDim2.new(0,52,0,26),BorderSizePixel=0},panel);round(versionBadge,7)
 
@@ -1639,7 +1361,7 @@ do
             for _,item in ipairs(list:GetChildren()) do if item:IsA("GuiObject") then item.Visible=true end end
         end
         searchEmpty.Visible=false
-        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.7" end
+        if subtitle then subtitle.Text="CONTROL CENTER  /  V5.8" end
         filterControls()
     end
     for index=2,#navTitles do
@@ -1774,36 +1496,22 @@ local function dispose(record)
 end
 local function syncHitbox(record,root,color)
     clearCharacterOutline(record)
-    if not root then clearHitbox(record);return end
-    local saved=originalHitboxProperties[root]
-    local adornee=root
-    if saved and saved.hitboxPart and saved.hitboxPart.Parent then
-        adornee=saved.hitboxPart
-        -- Keep anchored part locked to their live position (no weld = no freeze)
-        pcall(function()
-            adornee.Anchored=true
-            adornee.CFrame=root.CFrame
-        end)
-    end
-    if record.edgeRoot~=adornee then clearHitbox(record) end
+    if record.edgeRoot~=root then clearHitbox(record) end
+    if not root then return end
     if not record.edges then
         record.edges={}
-        record.edgeRoot=adornee
+        record.edgeRoot=root
         for i=1,12 do
             record.edges[i]=add("BoxHandleAdornment",{
-                Name="SebbiesHitboxEdge",Adornee=adornee,AlwaysOnTop=true,
+                Name="SebbiesHitboxEdge",Adornee=root,AlwaysOnTop=true,
                 ZIndex=1,Transparency=0,Color3=color
             },overlays)
         end
     end
-    for _,edge in ipairs(record.edges) do
-        edge.Adornee=adornee
-        edge.Color3=color
-        edge.Visible=true
-    end
-    local sz=adornee.Size
-    if record.edgeSize==sz then return end
-    record.edgeSize=sz
+    for _,edge in ipairs(record.edges) do edge.Color3=color end
+    if record.edgeSize==root.Size then return end
+    record.edgeSize=root.Size
+    local sz=root.Size
     local hx,hy,hz=sz.X/2,sz.Y/2,sz.Z/2
     local thickness=0.035
     local index=0
