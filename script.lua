@@ -1,11 +1,6 @@
 --[[
-  MM2 Utilities v3 - Improved
-  Fixes:
-  - Lobby TP only uses real lobby spawns (avoids voting area)
-  - Map TP checks if map is loaded; notifies if not
-  - Farm goes under map immediately on round start, lays flat, noclip
-  - Better coin collection (doesn't get stuck)
-  - Bigger, cleaner UI with more options
+  MM2 Utilities v4
+  Cleaner UI, better farm, proper spawn checks
   CTRL to toggle
 ]]
 
@@ -29,8 +24,8 @@ local config = {
 	jumpOn = false,
 	jump = 50,
 	bagMax = 40,
-	underY = -30,       -- how far under to stay
-	roofOffset = 45,    -- height above map when bag full
+	underY = -28,
+	roofOffset = 42,
 }
 
 local statusText = "Ready"
@@ -48,11 +43,9 @@ local function setStatus(txt)
 end
 
 local function isMapLoaded()
-	-- Check for map-related content
 	if workspace:FindFirstChild("Map") or workspace:FindFirstChild("Arena") then return true end
 	local coins = workspace:FindFirstChild("CoinContainer") or workspace:FindFirstChild("Coins")
 	if coins and #coins:GetChildren() > 0 then return true end
-	-- Check for non-lobby SpawnLocations
 	for _, obj in ipairs(workspace:GetDescendants()) do
 		if obj:IsA("SpawnLocation") then
 			local full = obj:GetFullName():lower()
@@ -63,8 +56,6 @@ local function isMapLoaded()
 end
 
 local function isInRound()
-	local _, hrp = getChar()
-	if not hrp then return false end
 	local coins = workspace:FindFirstChild("CoinContainer") or workspace:FindFirstChild("Coins")
 	if coins and #coins:GetChildren() > 0 then return true end
 	if workspace:FindFirstChild("Map") or workspace:FindFirstChild("Arena") then return true end
@@ -77,20 +68,16 @@ local function getLobbySpawns()
 		if obj:IsA("SpawnLocation") then
 			local full = obj:GetFullName():lower()
 			local name = obj.Name:lower()
-			-- Prefer lobby spawns, avoid voting areas
 			if full:find("lobby") and not (full:find("vote") or full:find("voting") or name:find("vote")) then
 				table.insert(spots, obj)
 			end
 		end
 	end
-	-- Fallback: any SpawnLocation in lobby folder
 	if #spots == 0 then
 		for _, obj in ipairs(workspace:GetDescendants()) do
 			if obj:IsA("SpawnLocation") then
 				local full = obj:GetFullName():lower()
-				if full:find("lobby") then
-					table.insert(spots, obj)
-				end
+				if full:find("lobby") then table.insert(spots, obj) end
 			end
 		end
 	end
@@ -102,9 +89,7 @@ local function getMapSpawns()
 	for _, obj in ipairs(workspace:GetDescendants()) do
 		if obj:IsA("SpawnLocation") then
 			local full = obj:GetFullName():lower()
-			if not full:find("lobby") then
-				table.insert(spots, obj)
-			end
+			if not full:find("lobby") then table.insert(spots, obj) end
 		end
 	end
 	return spots
@@ -125,8 +110,7 @@ local function tpLobby()
 		return
 	end
 	local pick = spots[math.random(1, #spots)]
-	local cf = pick.CFrame + Vector3.new(0, 4, 0)
-	if teleportTo(cf) then
+	if teleportTo(pick.CFrame + Vector3.new(0, 4, 0)) then
 		setStatus("Teleported to Lobby spawn")
 	else
 		setStatus("Failed to teleport")
@@ -144,8 +128,7 @@ local function tpMap()
 		return
 	end
 	local pick = spots[math.random(1, #spots)]
-	local cf = pick.CFrame + Vector3.new(0, 4, 0)
-	if teleportTo(cf) then
+	if teleportTo(pick.CFrame + Vector3.new(0, 4, 0)) then
 		setStatus("Teleported to Map spawn")
 	else
 		setStatus("Failed to teleport")
@@ -155,7 +138,6 @@ end
 -- Farm
 local collected = 0
 local farming = false
-local lastCoin = nil
 local stuckTimer = 0
 
 local function findCoins()
@@ -163,9 +145,7 @@ local function findCoins()
 	local cont = workspace:FindFirstChild("CoinContainer") or workspace:FindFirstChild("Coins") or workspace:FindFirstChild("coinContainer")
 	if cont then
 		for _, o in ipairs(cont:GetDescendants()) do
-			if o:IsA("BasePart") and o.Transparency < 0.95 then
-				table.insert(coins, o)
-			end
+			if o:IsA("BasePart") and o.Transparency < 0.95 then table.insert(coins, o) end
 		end
 	end
 	for _, o in ipairs(workspace:GetDescendants()) do
@@ -196,9 +176,7 @@ local function setNoclip(on)
 	local char = me.Character
 	if not char then return end
 	for _, p in ipairs(char:GetDescendants()) do
-		if p:IsA("BasePart") then
-			p.CanCollide = not on
-		end
+		if p:IsA("BasePart") then p.CanCollide = not on end
 	end
 end
 
@@ -242,14 +220,12 @@ local function doFarm(dt)
 		farming = true
 		setNoclip(true)
 		setStatus("Farm: going under map...")
-		-- Immediately go under
-		local underPos = Vector3.new(hrp.Position.X, hrp.Position.Y + config.underY, hrp.Position.Z)
-		hrp.CFrame = CFrame.new(underPos)
+		hrp.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y + config.underY, hrp.Position.Z)
 		task.spawn(function()
 			for i = 1, 8 do
 				if not config.farm then break end
 				layFlat(hrp, hum)
-				task.wait(0.12)
+				task.wait(0.1)
 			end
 		end)
 	end
@@ -260,45 +236,39 @@ local function doFarm(dt)
 	local coins = findCoins()
 	if #coins == 0 then
 		setStatus("Farm: waiting for coins...")
-		local under = Vector3.new(hrp.Position.X, hrp.Position.Y + config.underY, hrp.Position.Z)
-		hrp.CFrame = CFrame.new(under)
+		hrp.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y + config.underY, hrp.Position.Z)
 		return
 	end
 
 	if collected >= config.bagMax then
 		setStatus("Bag full - going to roof")
-		local roof = Vector3.new(hrp.Position.X, hrp.Position.Y + config.roofOffset, hrp.Position.Z)
-		hrp.CFrame = CFrame.new(roof)
+		hrp.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y + config.roofOffset, hrp.Position.Z)
 		return
 	end
 
 	local coin, dist = nearestCoin(hrp.Position)
 	if coin then
-		-- Approach from under, then touch
-		local approach = coin.Position + Vector3.new(0, config.underY * 0.4, 0)
+		local approach = coin.Position + Vector3.new(0, config.underY * 0.35, 0)
 		local dir = approach - hrp.Position
 		local d = dir.Magnitude
-		if d > 4 then
+		if d > 5 then
 			local step = math.min(d, config.farmSpeed * dt)
 			hrp.CFrame = CFrame.new(hrp.Position + dir.Unit * step)
 			stuckTimer = 0
 		else
-			-- Get close enough to collect
-			hrp.CFrame = CFrame.new(coin.Position + Vector3.new(0, -1.5, 0))
+			hrp.CFrame = CFrame.new(coin.Position + Vector3.new(0, -1.2, 0))
 			stuckTimer = stuckTimer + dt
-			if stuckTimer > 0.4 then
-				-- Nudge to force pickup
-				hrp.CFrame = CFrame.new(coin.Position + Vector3.new(math.random(-2,2), -0.5, math.random(-2,2)))
+			if stuckTimer > 0.35 then
+				hrp.CFrame = CFrame.new(coin.Position + Vector3.new(math.random(-2,2), -0.4, math.random(-2,2)))
 				stuckTimer = 0
 			end
-			if dist and dist < 6 then
+			if dist and dist < 7 then
 				collected = collected + 1
 				setStatus("Farming " .. collected .. "/" .. config.bagMax)
 			end
 		end
 	else
-		local under = Vector3.new(hrp.Position.X, hrp.Position.Y + config.underY, hrp.Position.Z)
-		hrp.CFrame = CFrame.new(under)
+		hrp.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y + config.underY, hrp.Position.Z)
 	end
 end
 
@@ -336,7 +306,7 @@ local function updateESP()
 					r.hl = Instance.new("Highlight")
 					r.hl.FillTransparency = 0.6
 					r.hl.OutlineTransparency = 0
-					r.hl.OutlineColor = Color3.fromRGB(255, 60, 60)
+					r.hl.OutlineColor = Color3.fromRGB(255, 55, 55)
 					r.hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 					r.hl.Parent = espFolder
 				end
@@ -392,60 +362,90 @@ local function applyHitbox(on)
 	end
 end
 
--- UI - Bigger and cleaner
+-- UI
 local gui = Instance.new("ScreenGui")
-gui.Name = "MM2UtilV3"
+gui.Name = "MM2UtilV4"
 gui.ResetOnSpawn = false
 gui.Parent = playerGui
 
 local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 420, 0, 620)
-main.Position = UDim2.new(0.5, -210, 0.5, -310)
-main.BackgroundColor3 = Color3.fromRGB(18, 18, 26)
+main.Size = UDim2.new(0, 380, 0, 520)
+main.Position = UDim2.new(0.5, -190, 0.5, -260)
+main.BackgroundColor3 = Color3.fromRGB(16, 16, 22)
 main.BorderSizePixel = 0
 main.Active = true
 main.Draggable = true
+main.ClipsDescendants = true
 main.Parent = gui
 
 local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 16)
+corner.CornerRadius = UDim.new(0, 14)
 corner.Parent = main
 
 local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(120, 80, 200)
-stroke.Thickness = 2
+stroke.Color = Color3.fromRGB(100, 70, 180)
+stroke.Thickness = 1.5
 stroke.Parent = main
 
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 42)
+titleBar.BackgroundColor3 = Color3.fromRGB(24, 24, 34)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = main
+Instance.new("UICorner", titleBar).CornerRadius = UDim.new(0, 14)
+
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -60, 0, 44)
-title.Position = UDim2.new(0, 20, 0, 12)
+title.Size = UDim2.new(1, -50, 1, 0)
+title.Position = UDim2.new(0, 16, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "MM2 Utilities v3"
+title.Text = "MM2 Utilities"
 title.Font = Enum.Font.GothamBold
-title.TextSize = 22
+title.TextSize = 18
 title.TextColor3 = Color3.new(1,1,1)
 title.TextXAlignment = Enum.TextXAlignment.Left
-title.Parent = main
+title.Parent = titleBar
 
 local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 36, 0, 36)
-closeBtn.Position = UDim2.new(1, -50, 0, 14)
-closeBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 58)
+closeBtn.Size = UDim2.new(0, 28, 0, 28)
+closeBtn.Position = UDim2.new(1, -36, 0.5, -14)
+closeBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 55)
 closeBtn.Text = "X"
 closeBtn.TextColor3 = Color3.new(1,1,1)
 closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 18
-closeBtn.Parent = main
-Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 10)
+closeBtn.TextSize = 14
+closeBtn.Parent = titleBar
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+
+local content = Instance.new("ScrollingFrame")
+content.Size = UDim2.new(1, -16, 1, -90)
+content.Position = UDim2.new(0, 8, 0, 50)
+content.BackgroundTransparency = 1
+content.BorderSizePixel = 0
+content.ScrollBarThickness = 4
+content.CanvasSize = UDim2.new(0, 0, 0, 0)
+content.AutomaticCanvasSize = Enum.AutomaticSize.Y
+content.Parent = main
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 6)
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Parent = content
+
+local pad = Instance.new("UIPadding")
+pad.PaddingTop = UDim.new(0, 4)
+pad.PaddingBottom = UDim.new(0, 8)
+pad.PaddingLeft = UDim.new(0, 4)
+pad.PaddingRight = UDim.new(0, 4)
+pad.Parent = content
 
 local status = Instance.new("TextLabel")
-status.Size = UDim2.new(1, -40, 0, 24)
-status.Position = UDim2.new(0, 20, 1, -36)
+status.Size = UDim2.new(1, -16, 0, 22)
+status.Position = UDim2.new(0, 8, 1, -28)
 status.BackgroundTransparency = 1
 status.Text = "Ready  |  CTRL = menu"
 status.Font = Enum.Font.Gotham
-status.TextSize = 14
-status.TextColor3 = Color3.fromRGB(160, 160, 185)
+status.TextSize = 12
+status.TextColor3 = Color3.fromRGB(150, 150, 170)
 status.TextXAlignment = Enum.TextXAlignment.Left
 status.Parent = main
 
@@ -453,19 +453,23 @@ local function updateStatusLabel()
 	status.Text = statusText
 end
 
-local y = 64
+local order = 0
+local function nextOrder()
+	order = order + 1
+	return order
+end
+
 local function addButton(text, callback)
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, -40, 0, 38)
-	btn.Position = UDim2.new(0, 20, 0, y)
-	btn.BackgroundColor3 = Color3.fromRGB(36, 36, 50)
+	btn.Size = UDim2.new(1, -8, 0, 36)
+	btn.BackgroundColor3 = Color3.fromRGB(32, 32, 44)
 	btn.Text = text
 	btn.TextColor3 = Color3.new(1,1,1)
 	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 15
-	btn.Parent = main
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
-	y = y + 46
+	btn.TextSize = 14
+	btn.LayoutOrder = nextOrder()
+	btn.Parent = content
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
 	btn.MouseButton1Click:Connect(function()
 		pcall(callback, btn)
 		updateStatusLabel()
@@ -478,7 +482,7 @@ local function addToggle(label, key)
 	btn = addButton(label .. "  OFF", function()
 		config[key] = not config[key]
 		btn.Text = label .. (config[key] and "  ON" or "  OFF")
-		btn.BackgroundColor3 = config[key] and Color3.fromRGB(100, 60, 180) or Color3.fromRGB(36, 36, 50)
+		btn.BackgroundColor3 = config[key] and Color3.fromRGB(90, 55, 160) or Color3.fromRGB(32, 32, 44)
 		if key == "hitbox" then applyHitbox(config.hitbox) end
 		if key == "esp" and not config.esp then
 			for p in pairs(records) do clearESP(p) end
@@ -496,26 +500,25 @@ end
 
 local function addSlider(label, key, minV, maxV, step)
 	local frame = Instance.new("Frame")
-	frame.Size = UDim2.new(1, -40, 0, 52)
-	frame.Position = UDim2.new(0, 20, 0, y)
+	frame.Size = UDim2.new(1, -8, 0, 48)
 	frame.BackgroundTransparency = 1
-	frame.Parent = main
-	y = y + 58
+	frame.LayoutOrder = nextOrder()
+	frame.Parent = content
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, 0, 0, 20)
+	lbl.Size = UDim2.new(1, 0, 0, 18)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = label .. ": " .. tostring(config[key])
 	lbl.Font = Enum.Font.Gotham
-	lbl.TextSize = 14
-	lbl.TextColor3 = Color3.fromRGB(190, 190, 210)
+	lbl.TextSize = 13
+	lbl.TextColor3 = Color3.fromRGB(180, 180, 200)
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.Parent = frame
 
 	local minus = Instance.new("TextButton")
-	minus.Size = UDim2.new(0, 32, 0, 26)
-	minus.Position = UDim2.new(0, 0, 0, 24)
-	minus.BackgroundColor3 = Color3.fromRGB(48, 48, 68)
+	minus.Size = UDim2.new(0, 28, 0, 24)
+	minus.Position = UDim2.new(0, 0, 0, 22)
+	minus.BackgroundColor3 = Color3.fromRGB(42, 42, 58)
 	minus.Text = "-"
 	minus.TextColor3 = Color3.new(1,1,1)
 	minus.Font = Enum.Font.GothamBold
@@ -523,9 +526,9 @@ local function addSlider(label, key, minV, maxV, step)
 	Instance.new("UICorner", minus).CornerRadius = UDim.new(0, 6)
 
 	local plus = Instance.new("TextButton")
-	plus.Size = UDim2.new(0, 32, 0, 26)
-	plus.Position = UDim2.new(1, -32, 0, 24)
-	plus.BackgroundColor3 = Color3.fromRGB(48, 48, 68)
+	plus.Size = UDim2.new(0, 28, 0, 24)
+	plus.Position = UDim2.new(1, -28, 0, 22)
+	plus.BackgroundColor3 = Color3.fromRGB(42, 42, 58)
 	plus.Text = "+"
 	plus.TextColor3 = Color3.new(1,1,1)
 	plus.Font = Enum.Font.GothamBold
@@ -546,8 +549,8 @@ local function addSlider(label, key, minV, maxV, step)
 	end)
 end
 
-addButton("TP Lobby (Random Spawn)", tpLobby)
-addButton("TP Map (Random Spawn)", tpMap)
+addButton("TP Lobby", tpLobby)
+addButton("TP Map", tpMap)
 addToggle("Coin Farm", "farm")
 addToggle("ESP", "esp")
 addToggle("Hitbox Expander", "hitbox")
@@ -555,7 +558,7 @@ addToggle("WalkSpeed", "speedOn")
 addToggle("JumpPower", "jumpOn")
 
 addSlider("Farm Speed", "farmSpeed", 8, 32, 1)
-addSlider("Under Map Offset", "underY", -60, -10, 5)
+addSlider("Under Offset", "underY", -60, -8, 4)
 addSlider("Hitbox Size", "hitboxSize", 4, 22, 1)
 addSlider("Walk Speed", "speed", 16, 45, 1)
 addSlider("Jump Power", "jump", 50, 130, 5)
@@ -616,5 +619,5 @@ UIS.InputBegan:Connect(function(input, gpe)
 	end
 end)
 
-setStatus("MM2 Utilities v3 loaded  |  CTRL toggles menu")
-print("MM2 Utilities v3 loaded")
+setStatus("MM2 Utilities v4 loaded  |  CTRL toggles menu")
+print("MM2 Utilities v4 loaded")
