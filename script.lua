@@ -1,5 +1,5 @@
--- SEBBIES Control Center V1.4
--- White outlines in lobby, green/red only in match, hitbox only on enemies
+-- SEBBIES Control Center V1.5
+-- Detects match by weapons, treats others as enemies so hitbox works
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -9,7 +9,7 @@ local CoreGui = game:GetService("CoreGui")
 local me = Players.LocalPlayer
 if not me then return end
 
-print("[SEBBIES] Starting V1.4...")
+print("[SEBBIES] Starting V1.5...")
 
 local settings = {
 	hitboxEnabled = false,
@@ -30,13 +30,17 @@ local function isFullyInvisible(character)
 	return total > 0 and visible == 0
 end
 
--- True only when teams are actually different (real match)
+-- Match = anyone has a tool/weapon
 local function isInMatch()
-	if not me.Team then return false end
+	local function hasWeapon(plr)
+		local char = plr.Character
+		if char and char:FindFirstChildOfClass("Tool") then return true end
+		if plr.Backpack and plr.Backpack:FindFirstChildOfClass("Tool") then return true end
+		return false
+	end
+	if hasWeapon(me) then return true end
 	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= me and plr.Team and plr.Team ~= me.Team then
-			return true
-		end
+		if plr ~= me and hasWeapon(plr) then return true end
 	end
 	return false
 end
@@ -45,18 +49,19 @@ local function getOutlineColor(player)
 	if not isInMatch() then
 		return Color3.fromRGB(255, 255, 255) -- white in lobby
 	end
+	-- In match: try real team, otherwise treat as enemy
 	if player.Team and me.Team and player.Team == me.Team then
 		return Color3.fromRGB(60, 255, 100) -- green teammate
 	end
-	if player.Team and me.Team and player.Team ~= me.Team then
-		return Color3.fromRGB(255, 60, 60) -- red enemy
-	end
-	return Color3.fromRGB(255, 255, 255)
+	return Color3.fromRGB(255, 60, 60) -- red enemy (default in match)
 end
 
 local function isEnemy(player)
 	if not isInMatch() then return false end
-	return player.Team and me.Team and player.Team ~= me.Team
+	if player.Team and me.Team and player.Team == me.Team then
+		return false
+	end
+	return true -- everyone else is enemy in a match
 end
 
 -- Clean old
@@ -136,7 +141,7 @@ local sub = Instance.new("TextLabel")
 sub.Size = UDim2.new(0, 200, 0, 14)
 sub.Position = UDim2.new(0, 16, 0, 26)
 sub.BackgroundTransparency = 1
-sub.Text = "CONTROL CENTER / V1.4"
+sub.Text = "CONTROL CENTER / V1.5"
 sub.TextColor3 = Color3.fromRGB(130, 130, 140)
 sub.TextSize = 10
 sub.Font = Enum.Font.Gotham
@@ -448,7 +453,7 @@ local legend = Instance.new("TextLabel")
 legend.Size = UDim2.new(1, -20, 0, 14)
 legend.Position = UDim2.new(0, 0, 0, 156)
 legend.BackgroundTransparency = 1
-legend.Text = "LOBBY: WHITE | TEAM: GREEN | ENEMY: RED"
+legend.Text = "LOBBY: WHITE | MATCH: RED (or GREEN if team)"
 legend.TextColor3 = Color3.fromRGB(110, 110, 120)
 legend.TextSize = 10
 legend.Font = Enum.Font.Gotham
@@ -579,7 +584,7 @@ task.spawn(function()
 				local size = settings.hitboxSize
 				local ghost = isFullyInvisible(char)
 
-				-- Hitbox ONLY on enemies and only in a real match
+				-- Hitbox only on enemies
 				if settings.hitboxEnabled and enemy then
 					root.Size = Vector3.new(size, size, size)
 					root.Transparency = settings.hitboxTransparency
@@ -617,7 +622,7 @@ task.spawn(function()
 					if rec.hitboxOutline then rec.hitboxOutline.Visible = false end
 				end
 
-				-- Outline (white in lobby, green/red in match)
+				-- Outline always (white lobby / red match)
 				if settings.showOutline and not (settings.hitboxEnabled and enemy) then
 					if ghost then
 						if rec.highlight then rec.highlight.Enabled = false end
@@ -649,7 +654,7 @@ task.spawn(function()
 					end
 				end
 
-				-- Names always white
+				-- Names white
 				if settings.showNames then
 					if not rec.billboard or not rec.billboard.Parent then
 						rec.billboard = Instance.new("BillboardGui")
@@ -681,4 +686,4 @@ task.spawn(function()
 	end
 end)
 
-print("[SEBBIES] V1.4 loaded")
+print("[SEBBIES] V1.5 loaded")
