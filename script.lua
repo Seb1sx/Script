@@ -1,5 +1,5 @@
--- SEBBIES Control Center V1.2
--- Wider UI, no drag, hitboxes only in-game, outline on hitbox, green/red outlines
+-- SEBBIES Control Center V1.3
+-- White outlines always, hitbox works, green/red only on hitbox color
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -9,7 +9,7 @@ local CoreGui = game:GetService("CoreGui")
 local me = Players.LocalPlayer
 if not me then return end
 
-print("[SEBBIES] Starting V1.2...")
+print("[SEBBIES] Starting V1.3...")
 
 local settings = {
 	hitboxEnabled = false,
@@ -18,21 +18,6 @@ local settings = {
 	showOutline = true,
 	showNames = true
 }
-
--- Only treat as in-game if they have a tool (knife/gun) or are not in lobby heights
-local function isInGame(player)
-	local char = player.Character
-	if not char then return false end
-	local root = char:FindFirstChild("HumanoidRootPart")
-	if not root then return false end
-	-- Lobby is usually high up or specific Y. Adjust if needed.
-	if root.Position.Y > 200 then return false end
-	-- Has a tool = round started
-	if char:FindFirstChildOfClass("Tool") or player.Backpack:FindFirstChildOfClass("Tool") then
-		return true
-	end
-	return false
-end
 
 local function isFullyInvisible(character)
 	local total, visible = 0, 0
@@ -90,7 +75,6 @@ if not parented then
 	return
 end
 
--- Wider UI so numbers fit
 local main = Instance.new("Frame")
 main.Size = UDim2.new(0, 560, 0, 360)
 main.Position = UDim2.new(0.5, -280, 0.5, -180)
@@ -103,7 +87,6 @@ local mainCorner = Instance.new("UICorner")
 mainCorner.CornerRadius = UDim.new(0, 12)
 mainCorner.Parent = main
 
--- Ctrl to toggle UI
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
 	if not gameProcessed and input.KeyCode == Enum.KeyCode.LeftControl then
 		main.Visible = not main.Visible
@@ -131,7 +114,7 @@ local sub = Instance.new("TextLabel")
 sub.Size = UDim2.new(0, 200, 0, 14)
 sub.Position = UDim2.new(0, 16, 0, 26)
 sub.BackgroundTransparency = 1
-sub.Text = "CONTROL CENTER / V1.2"
+sub.Text = "CONTROL CENTER / V1.3"
 sub.TextColor3 = Color3.fromRGB(130, 130, 140)
 sub.TextSize = 10
 sub.Font = Enum.Font.Gotham
@@ -348,6 +331,7 @@ toggle.MouseButton1Click:Connect(function()
 	settings.hitboxEnabled = not settings.hitboxEnabled
 	toggle.Text = "Hitbox: " .. (settings.hitboxEnabled and "ON" or "OFF")
 	toggle.BackgroundColor3 = settings.hitboxEnabled and Color3.fromRGB(120, 70, 220) or Color3.fromRGB(45, 45, 55)
+	print("[SEBBIES] Hitbox", settings.hitboxEnabled and "ON" or "OFF")
 end)
 
 -- Display page
@@ -443,7 +427,7 @@ local legend = Instance.new("TextLabel")
 legend.Size = UDim2.new(1, -20, 0, 14)
 legend.Position = UDim2.new(0, 0, 0, 156)
 legend.BackgroundTransparency = 1
-legend.Text = "TEAM: GREEN | ENEMY: RED"
+legend.Text = "OUTLINE: WHITE | HITBOX: GREEN/RED"
 legend.TextColor3 = Color3.fromRGB(110, 110, 120)
 legend.TextSize = 10
 legend.Font = Enum.Font.Gotham
@@ -556,7 +540,6 @@ task.spawn(function()
 					continue
 				end
 
-				local inGame = isInGame(plr)
 				local rec = records[plr]
 				if not rec then
 					rec = {
@@ -573,9 +556,10 @@ task.spawn(function()
 				local color = getColor(plr)
 				local size = settings.hitboxSize
 				local ghost = isFullyInvisible(char)
+				local white = Color3.fromRGB(255, 255, 255)
 
-				-- Hitbox ONLY in game
-				if settings.hitboxEnabled and inGame then
+				-- Hitbox (works everywhere when enabled)
+				if settings.hitboxEnabled then
 					root.Size = Vector3.new(size, size, size)
 					root.Transparency = settings.hitboxTransparency
 					root.CanQuery = true
@@ -594,7 +578,6 @@ task.spawn(function()
 					rec.hitboxVis.Transparency = settings.hitboxTransparency
 					rec.hitboxVis.Visible = true
 
-					-- Outline on the hitbox
 					if not rec.hitboxOutline or not rec.hitboxOutline.Parent then
 						rec.hitboxOutline = Instance.new("SelectionBox")
 						rec.hitboxOutline.Name = "SebbiesHitboxOutline"
@@ -613,11 +596,11 @@ task.spawn(function()
 					if rec.hitboxOutline then rec.hitboxOutline.Visible = false end
 				end
 
-				-- Outline (green/red) — works in lobby too
-				if settings.showOutline and not (settings.hitboxEnabled and inGame) then
+				-- Outline always white
+				if settings.showOutline and not settings.hitboxEnabled then
 					if ghost then
 						if rec.highlight then rec.highlight.Enabled = false end
-						syncGhostOutlines(rec, char, color)
+						syncGhostOutlines(rec, char, white)
 					else
 						if rec.limbOutlines then
 							for _, box in pairs(rec.limbOutlines) do
@@ -633,7 +616,7 @@ task.spawn(function()
 							rec.highlight.OutlineTransparency = 0
 							rec.highlight.Parent = overlays
 						end
-						rec.highlight.OutlineColor = color
+						rec.highlight.OutlineColor = white
 						rec.highlight.Enabled = true
 					end
 				else
@@ -645,7 +628,7 @@ task.spawn(function()
 					end
 				end
 
-				-- Names (white)
+				-- Names always white
 				if settings.showNames then
 					if not rec.billboard or not rec.billboard.Parent then
 						rec.billboard = Instance.new("BillboardGui")
@@ -677,4 +660,4 @@ task.spawn(function()
 	end
 end)
 
-print("[SEBBIES] V1.2 loaded - Ctrl to toggle UI")
+print("[SEBBIES] V1.3 loaded")
