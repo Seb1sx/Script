@@ -1,5 +1,5 @@
--- SEBBIES Control Center V1.5
--- Detects match by weapons, treats others as enemies so hitbox works
+-- SEBBIES Control Center V1.6
+-- Looks for role values, white in lobby, red only on real enemies
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -9,7 +9,7 @@ local CoreGui = game:GetService("CoreGui")
 local me = Players.LocalPlayer
 if not me then return end
 
-print("[SEBBIES] Starting V1.5...")
+print("[SEBBIES] Starting V1.6...")
 
 local settings = {
 	hitboxEnabled = false,
@@ -30,38 +30,66 @@ local function isFullyInvisible(character)
 	return total > 0 and visible == 0
 end
 
--- Match = anyone has a tool/weapon
-local function isInMatch()
-	local function hasWeapon(plr)
-		local char = plr.Character
-		if char and char:FindFirstChildOfClass("Tool") then return true end
-		if plr.Backpack and plr.Backpack:FindFirstChildOfClass("Tool") then return true end
-		return false
+-- Check common role value names
+local function getRole(player)
+	local char = player.Character
+	local function check(obj)
+		if not obj then return nil end
+		for _, v in ipairs(obj:GetChildren()) do
+			local n = v.Name:lower()
+			if n == "role" or n == "status" or n == "enemy" or n == "murderer" or n == "opponent" or n == "teamrole" or n == "class" then
+				if v:IsA("StringValue") or v:IsA("IntValue") then
+					return tostring(v.Value):lower()
+				elseif v:IsA("BoolValue") then
+					return v.Value and "enemy" or "friendly"
+				end
+			end
+		end
+		return nil
 	end
-	if hasWeapon(me) then return true end
+	return check(char) or check(player)
+end
+
+-- Simple lobby check: if local player Y is high or no role set on anyone
+local function isInLobby()
+	local char = me.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if root and root.Position.Y > 150 then return true end
+	-- If no one has a role value, treat as lobby
+	local hasRole = false
 	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= me and hasWeapon(plr) then return true end
+		if getRole(plr) then hasRole = true break end
 	end
-	return false
+	return not hasRole
 end
 
 local function getOutlineColor(player)
-	if not isInMatch() then
-		return Color3.fromRGB(255, 255, 255) -- white in lobby
+	if isInLobby() then
+		return Color3.fromRGB(255, 255, 255)
 	end
-	-- In match: try real team, otherwise treat as enemy
+	local role = getRole(player)
+	if role then
+		if role:find("enemy") or role:find("murder") or role:find("opponent") or role:find("bad") then
+			return Color3.fromRGB(255, 60, 60)
+		end
+		if role:find("team") or role:find("friend") or role:find("innocent") or role:find("good") then
+			return Color3.fromRGB(60, 255, 100)
+		end
+	end
+	-- Fallback to team
 	if player.Team and me.Team and player.Team == me.Team then
-		return Color3.fromRGB(60, 255, 100) -- green teammate
+		return Color3.fromRGB(60, 255, 100)
 	end
-	return Color3.fromRGB(255, 60, 60) -- red enemy (default in match)
+	if player.Team and me.Team and player.Team ~= me.Team then
+		return Color3.fromRGB(255, 60, 60)
+	end
+	return Color3.fromRGB(255, 255, 255)
 end
 
 local function isEnemy(player)
-	if not isInMatch() then return false end
-	if player.Team and me.Team and player.Team == me.Team then
-		return false
-	end
-	return true -- everyone else is enemy in a match
+	if isInLobby() then return false end
+	local color = getOutlineColor(player)
+	return color == Color3.fromRGB(255, 60, 60)
 end
 
 -- Clean old
@@ -141,7 +169,7 @@ local sub = Instance.new("TextLabel")
 sub.Size = UDim2.new(0, 200, 0, 14)
 sub.Position = UDim2.new(0, 16, 0, 26)
 sub.BackgroundTransparency = 1
-sub.Text = "CONTROL CENTER / V1.5"
+sub.Text = "CONTROL CENTER / V1.6"
 sub.TextColor3 = Color3.fromRGB(130, 130, 140)
 sub.TextSize = 10
 sub.Font = Enum.Font.Gotham
@@ -453,7 +481,7 @@ local legend = Instance.new("TextLabel")
 legend.Size = UDim2.new(1, -20, 0, 14)
 legend.Position = UDim2.new(0, 0, 0, 156)
 legend.BackgroundTransparency = 1
-legend.Text = "LOBBY: WHITE | MATCH: RED (or GREEN if team)"
+legend.Text = "LOBBY: WHITE | ENEMY: RED | TEAM: GREEN"
 legend.TextColor3 = Color3.fromRGB(110, 110, 120)
 legend.TextSize = 10
 legend.Font = Enum.Font.Gotham
@@ -622,7 +650,7 @@ task.spawn(function()
 					if rec.hitboxOutline then rec.hitboxOutline.Visible = false end
 				end
 
-				-- Outline always (white lobby / red match)
+				-- Outline
 				if settings.showOutline and not (settings.hitboxEnabled and enemy) then
 					if ghost then
 						if rec.highlight then rec.highlight.Enabled = false end
@@ -686,4 +714,4 @@ task.spawn(function()
 	end
 end)
 
-print("[SEBBIES] V1.5 loaded")
+print("[SEBBIES] V1.6 loaded")
