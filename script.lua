@@ -1,5 +1,5 @@
--- SEBBIES Control Center - Clean v2
--- Real visual hitboxes, in-game only, white names, better UI
+-- SEBBIES Control Center - Clean v1.0
+-- White outlines/names, team green/red, ghost support, better UI
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -16,26 +16,35 @@ local settings = {
 	showNames = true
 }
 
--- Simple in-game check (adjust if needed for your game)
 local function isInGame(player)
 	local char = player.Character
 	if not char then return false end
 	local root = char:FindFirstChild("HumanoidRootPart")
 	if not root then return false end
-	-- Common lobby/obby filters - tweak these for your game
-	if root.Position.Y > 500 or root.Position.Y < -50 then return false end -- extreme heights
+	if root.Position.Y > 500 or root.Position.Y < -50 then return false end
 	if char:FindFirstChild("Lobby") or player:FindFirstChild("InLobby") then return false end
 	return true
 end
 
-local function getColor(player)
-	local team = player.Team
-	if team then
-		local n = team.Name:lower()
-		if n:find("sheriff") or n:find("hero") then return Color3.fromRGB(0, 150, 255) end
-		if n:find("murder") or n:find("killer") or n:find("red") then return Color3.fromRGB(255, 60, 60) end
+local function isFullyInvisible(character)
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	if not hum then return false end
+	local total = 0
+	local visible = 0
+	for _, part in ipairs(character:GetDescendants()) do
+		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+			total += 1
+			if part.Transparency < 0.95 then visible += 1 end
+		end
 	end
-	return Color3.fromRGB(60, 255, 100)
+	return total > 0 and visible == 0
+end
+
+local function getColor(player)
+	if player.Team and me.Team and player.Team == me.Team then
+		return Color3.fromRGB(60, 255, 100) -- green teammate
+	end
+	return Color3.fromRGB(255, 60, 60) -- red enemy
 end
 
 -- UI
@@ -46,8 +55,8 @@ gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = playerGui
 
 local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 520, 0, 380)
-main.Position = UDim2.new(0.5, -260, 0.5, -190)
+main.Size = UDim2.new(0, 560, 0, 420)
+main.Position = UDim2.new(0.5, -280, 0.5, -210)
 main.BackgroundColor3 = Color3.fromRGB(16, 16, 22)
 main.BorderSizePixel = 0
 main.Active = true
@@ -60,26 +69,26 @@ mainCorner.Parent = main
 
 -- Header
 local header = Instance.new("Frame")
-header.Size = UDim2.new(1, 0, 0, 52)
+header.Size = UDim2.new(1, 0, 0, 56)
 header.BackgroundTransparency = 1
 header.Parent = main
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(0, 220, 0, 26)
+title.Size = UDim2.new(0, 240, 0, 28)
 title.Position = UDim2.new(0, 18, 0, 6)
 title.BackgroundTransparency = 1
 title.Text = "SEBBIES"
 title.TextColor3 = Color3.fromRGB(255, 255, 255)
-title.TextSize = 22
+title.TextSize = 24
 title.Font = Enum.Font.GothamBold
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = header
 
 local sub = Instance.new("TextLabel")
-sub.Size = UDim2.new(0, 220, 0, 14)
-sub.Position = UDim2.new(0, 18, 0, 30)
+sub.Size = UDim2.new(0, 240, 0, 14)
+sub.Position = UDim2.new(0, 18, 0, 34)
 sub.BackgroundTransparency = 1
-sub.Text = "CONTROL CENTER / V5.9"
+sub.Text = "CONTROL CENTER / V1.0"
 sub.TextColor3 = Color3.fromRGB(130, 130, 140)
 sub.TextSize = 11
 sub.Font = Enum.Font.Gotham
@@ -87,8 +96,8 @@ sub.TextXAlignment = Enum.TextXAlignment.Left
 sub.Parent = header
 
 local close = Instance.new("TextButton")
-close.Size = UDim2.new(0, 30, 0, 30)
-close.Position = UDim2.new(1, -40, 0, 11)
+close.Size = UDim2.new(0, 32, 0, 32)
+close.Position = UDim2.new(1, -44, 0, 12)
 close.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
 close.Text = "X"
 close.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -102,8 +111,8 @@ close.MouseButton1Click:Connect(function() gui:Destroy() end)
 
 -- Sidebar
 local side = Instance.new("Frame")
-side.Size = UDim2.new(0, 160, 1, -52)
-side.Position = UDim2.new(0, 0, 0, 52)
+side.Size = UDim2.new(0, 170, 1, -56)
+side.Position = UDim2.new(0, 0, 0, 56)
 side.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
 side.BorderSizePixel = 0
 side.Parent = main
@@ -113,7 +122,7 @@ sideC.Parent = side
 
 local ws = Instance.new("TextLabel")
 ws.Size = UDim2.new(1, -16, 0, 20)
-ws.Position = UDim2.new(0, 10, 0, 10)
+ws.Position = UDim2.new(0, 12, 0, 12)
 ws.BackgroundTransparency = 1
 ws.Text = "WORKSPACE"
 ws.TextColor3 = Color3.fromRGB(110, 110, 120)
@@ -124,8 +133,8 @@ ws.Parent = side
 
 local function tabBtn(text, y)
 	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(1, -20, 0, 38)
-	b.Position = UDim2.new(0, 10, 0, y)
+	b.Size = UDim2.new(1, -24, 0, 40)
+	b.Position = UDim2.new(0, 12, 0, y)
 	b.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
 	b.Text = text
 	b.TextColor3 = Color3.fromRGB(210, 210, 220)
@@ -138,13 +147,13 @@ local function tabBtn(text, y)
 	return b
 end
 
-local hitboxBtn = tabBtn("Hitbox Training", 42)
-local displayBtn = tabBtn("Player Display", 88)
+local hitboxBtn = tabBtn("Hitbox Training", 46)
+local displayBtn = tabBtn("Player Display", 94)
 
 -- Content
 local content = Instance.new("Frame")
-content.Size = UDim2.new(1, -170, 1, -62)
-content.Position = UDim2.new(0, 170, 0, 52)
+content.Size = UDim2.new(1, -180, 1, -66)
+content.Position = UDim2.new(0, 180, 0, 56)
 content.BackgroundTransparency = 1
 content.Parent = main
 
@@ -155,18 +164,18 @@ hitboxPage.Visible = true
 hitboxPage.Parent = content
 
 local hTitle = Instance.new("TextLabel")
-hTitle.Size = UDim2.new(1, 0, 0, 28)
+hTitle.Size = UDim2.new(1, 0, 0, 30)
 hTitle.BackgroundTransparency = 1
 hTitle.Text = "Hitbox Training"
 hTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-hTitle.TextSize = 18
+hTitle.TextSize = 20
 hTitle.Font = Enum.Font.GothamBold
 hTitle.TextXAlignment = Enum.TextXAlignment.Left
 hTitle.Parent = hitboxPage
 
 local hSub = Instance.new("TextLabel")
 hSub.Size = UDim2.new(1, 0, 0, 16)
-hSub.Position = UDim2.new(0, 0, 0, 28)
+hSub.Position = UDim2.new(0, 0, 0, 30)
 hSub.BackgroundTransparency = 1
 hSub.Text = "Adjust training size and transparency."
 hSub.TextColor3 = Color3.fromRGB(140, 140, 150)
@@ -177,7 +186,7 @@ hSub.Parent = hitboxPage
 
 local function makeSlider(parent, label, y, min, max, default, percent, onChange)
 	local box = Instance.new("Frame")
-	box.Size = UDim2.new(1, 0, 0, 58)
+	box.Size = UDim2.new(1, 0, 0, 62)
 	box.Position = UDim2.new(0, 0, 0, y)
 	box.BackgroundTransparency = 1
 	box.Parent = parent
@@ -205,7 +214,7 @@ local function makeSlider(parent, label, y, min, max, default, percent, onChange
 
 	local track = Instance.new("Frame")
 	track.Size = UDim2.new(1, 0, 0, 6)
-	track.Position = UDim2.new(0, 0, 0, 32)
+	track.Position = UDim2.new(0, 0, 0, 34)
 	track.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
 	track.BorderSizePixel = 0
 	track.Parent = box
@@ -260,16 +269,16 @@ local function makeSlider(parent, label, y, min, max, default, percent, onChange
 	end)
 end
 
-makeSlider(hitboxPage, "HITBOX SIZE", 58, 5, 25, settings.hitboxSize, false, function(v)
+makeSlider(hitboxPage, "HITBOX SIZE", 60, 5, 25, settings.hitboxSize, false, function(v)
 	settings.hitboxSize = v
 end)
-makeSlider(hitboxPage, "HITBOX TRANSPARENCY (%)", 124, 0, 1, settings.hitboxTransparency, true, function(v)
+makeSlider(hitboxPage, "HITBOX TRANSPARENCY (%)", 130, 0, 1, settings.hitboxTransparency, true, function(v)
 	settings.hitboxTransparency = v
 end)
 
 local info = Instance.new("TextLabel")
 info.Size = UDim2.new(1, 0, 0, 18)
-info.Position = UDim2.new(0, 0, 0, 190)
+info.Position = UDim2.new(0, 0, 0, 200)
 info.BackgroundTransparency = 1
 info.Text = "Local size: 10 / Physics: 10 / Query: true"
 info.TextColor3 = Color3.fromRGB(110, 110, 120)
@@ -278,8 +287,8 @@ info.Font = Enum.Font.Gotham
 info.Parent = hitboxPage
 
 local toggle = Instance.new("TextButton")
-toggle.Size = UDim2.new(1, 0, 0, 42)
-toggle.Position = UDim2.new(0, 0, 1, -52)
+toggle.Size = UDim2.new(1, 0, 0, 44)
+toggle.Position = UDim2.new(0, 0, 1, -54)
 toggle.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
 toggle.Text = "Hitbox: OFF"
 toggle.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -304,18 +313,18 @@ displayPage.Visible = false
 displayPage.Parent = content
 
 local dTitle = Instance.new("TextLabel")
-dTitle.Size = UDim2.new(1, 0, 0, 28)
+dTitle.Size = UDim2.new(1, 0, 0, 30)
 dTitle.BackgroundTransparency = 1
 dTitle.Text = "Player Display"
 dTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-dTitle.TextSize = 18
+dTitle.TextSize = 20
 dTitle.Font = Enum.Font.GothamBold
 dTitle.TextXAlignment = Enum.TextXAlignment.Left
 dTitle.Parent = displayPage
 
 local dSub = Instance.new("TextLabel")
 dSub.Size = UDim2.new(1, 0, 0, 16)
-dSub.Position = UDim2.new(0, 0, 0, 28)
+dSub.Position = UDim2.new(0, 0, 0, 30)
 dSub.BackgroundTransparency = 1
 dSub.Text = "Control player names and display preferences."
 dSub.TextColor3 = Color3.fromRGB(140, 140, 150)
@@ -326,7 +335,7 @@ dSub.Parent = displayPage
 
 local function toggleRow(parent, title, subtitle, y, start, cb)
 	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, 0, 0, 52)
+	row.Size = UDim2.new(1, 0, 0, 54)
 	row.Position = UDim2.new(0, 0, 0, y)
 	row.BackgroundColor3 = Color3.fromRGB(26, 26, 34)
 	row.Parent = parent
@@ -378,10 +387,10 @@ local function toggleRow(parent, title, subtitle, y, start, cb)
 	end)
 end
 
-toggleRow(displayPage, "Player outline", "Character outline when hitbox is off", 58, settings.showOutline, function(v)
+toggleRow(displayPage, "Player outline", "Character outline when hitbox is off", 60, settings.showOutline, function(v)
 	settings.showOutline = v
 end)
-toggleRow(displayPage, "Player names", "Display names above characters", 118, settings.showNames, function(v)
+toggleRow(displayPage, "Player names", "Display names above characters", 122, settings.showNames, function(v)
 	settings.showNames = v
 end)
 
@@ -389,7 +398,7 @@ local legend = Instance.new("TextLabel")
 legend.Size = UDim2.new(1, 0, 0, 18)
 legend.Position = UDim2.new(0, 0, 0, 190)
 legend.BackgroundTransparency = 1
-legend.Text = "GREEN / RED | SHERIFF: BLUE"
+legend.Text = "TEAM: GREEN | ENEMY: RED"
 legend.TextColor3 = Color3.fromRGB(110, 110, 120)
 legend.TextSize = 11
 legend.Font = Enum.Font.Gotham
@@ -407,8 +416,8 @@ displayBtn.MouseButton1Click:Connect(function() switch(false) end)
 
 -- Footer
 local signed = Instance.new("TextLabel")
-signed.Size = UDim2.new(0, 150, 0, 48)
-signed.Position = UDim2.new(0, 10, 1, -68)
+signed.Size = UDim2.new(0, 155, 0, 48)
+signed.Position = UDim2.new(0, 12, 1, -72)
 signed.BackgroundTransparency = 1
 signed.Text = "SIGNED IN AS\n" .. me.Name .. "\n@" .. me.Name
 signed.TextColor3 = Color3.fromRGB(180, 180, 190)
@@ -418,8 +427,8 @@ signed.TextXAlignment = Enum.TextXAlignment.Left
 signed.Parent = side
 
 local online = Instance.new("TextLabel")
-online.Size = UDim2.new(0, 150, 0, 16)
-online.Position = UDim2.new(0, 10, 1, -22)
+online.Size = UDim2.new(0, 155, 0, 16)
+online.Position = UDim2.new(0, 12, 1, -24)
 online.BackgroundTransparency = 1
 online.Text = #Players:GetPlayers() .. " players online"
 online.TextColor3 = Color3.fromRGB(140, 140, 255)
@@ -444,6 +453,11 @@ local function cleanup(player)
 	if r.highlight then r.highlight:Destroy() end
 	if r.billboard then r.billboard:Destroy() end
 	if r.hitboxVis then r.hitboxVis:Destroy() end
+	if r.limbOutlines then
+		for _, box in pairs(r.limbOutlines) do
+			if box and box.Parent then box:Destroy() end
+		end
+	end
 	if r.origSize and player.Character then
 		local root = player.Character:FindFirstChild("HumanoidRootPart")
 		if root then
@@ -452,6 +466,35 @@ local function cleanup(player)
 		end
 	end
 	records[player] = nil
+end
+
+local function syncGhostOutlines(rec, character, color)
+	if not rec.limbOutlines then rec.limbOutlines = {} end
+	local seen = {}
+	for _, part in ipairs(character:GetDescendants()) do
+		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+			seen[part] = true
+			local box = rec.limbOutlines[part]
+			if not box or not box.Parent then
+				box = Instance.new("SelectionBox")
+				box.Name = "SebbiesLimbOutline"
+				box.Adornee = part
+				box.LineThickness = 0.03
+				box.SurfaceTransparency = 1
+				box.Transparency = 0
+				box.Parent = overlays
+				rec.limbOutlines[part] = box
+			end
+			box.Color3 = color
+			box.Visible = true
+		end
+	end
+	for part, box in pairs(rec.limbOutlines) do
+		if not seen[part] or not part.Parent then
+			if box and box.Parent then box:Destroy() end
+			rec.limbOutlines[part] = nil
+		end
+	end
 end
 
 RunService.Heartbeat:Connect(function()
@@ -470,15 +513,17 @@ RunService.Heartbeat:Connect(function()
 		if not rec then
 			rec = {
 				origSize = root.Size,
-				origTrans = root.Transparency
+				origTrans = root.Transparency,
+				limbOutlines = {}
 			}
 			records[plr] = rec
 		end
 
 		local color = getColor(plr)
 		local size = settings.hitboxSize
+		local ghost = isFullyInvisible(char)
 
-		-- Real visual hitbox
+		-- Hitbox
 		if settings.hitboxEnabled then
 			root.Size = Vector3.new(size, size, size)
 			root.Transparency = settings.hitboxTransparency
@@ -503,21 +548,36 @@ RunService.Heartbeat:Connect(function()
 			if rec.hitboxVis then rec.hitboxVis.Visible = false end
 		end
 
-		-- Outline (only when hitbox off)
+		-- Outline (works on ghosts too)
 		if settings.showOutline and not settings.hitboxEnabled then
-			if not rec.highlight or not rec.highlight.Parent then
-				rec.highlight = Instance.new("Highlight")
-				rec.highlight.Name = "SebbiesOutline"
-				rec.highlight.Adornee = char
-				rec.highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-				rec.highlight.FillTransparency = 1
-				rec.highlight.OutlineTransparency = 0
-				rec.highlight.Parent = overlays
+			if ghost then
+				if rec.highlight then rec.highlight.Enabled = false end
+				syncGhostOutlines(rec, char, Color3.fromRGB(255, 255, 255))
+			else
+				if rec.limbOutlines then
+					for _, box in pairs(rec.limbOutlines) do
+						if box then box.Visible = false end
+					end
+				end
+				if not rec.highlight or not rec.highlight.Parent then
+					rec.highlight = Instance.new("Highlight")
+					rec.highlight.Name = "SebbiesOutline"
+					rec.highlight.Adornee = char
+					rec.highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+					rec.highlight.FillTransparency = 1
+					rec.highlight.OutlineTransparency = 0
+					rec.highlight.Parent = overlays
+				end
+				rec.highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+				rec.highlight.Enabled = true
 			end
-			rec.highlight.OutlineColor = color
-			rec.highlight.Enabled = true
 		else
 			if rec.highlight then rec.highlight.Enabled = false end
+			if rec.limbOutlines then
+				for _, box in pairs(rec.limbOutlines) do
+					if box then box.Visible = false end
+				end
+			end
 		end
 
 		-- Names (always white)
@@ -551,4 +611,4 @@ end)
 
 Players.PlayerRemoving:Connect(cleanup)
 
-print("SEBBIES Control Center v2 loaded")
+print("SEBBIES Control Center V1.0 loaded")
