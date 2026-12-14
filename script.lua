@@ -1,23 +1,15 @@
--- SEBBIES Control Center V1.0 (Fixed / Debug)
--- More reliable version that forces UI visible and prints status
+-- SEBBIES Control Center V1.1
+-- Smaller UI, Ctrl toggle, death cleanup, better drag, through-walls hitbox
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
 
 local me = Players.LocalPlayer
-if not me then
-	warn("[SEBBIES] No LocalPlayer")
-	return
-end
+if not me then return end
 
-local playerGui = me:FindFirstChild("PlayerGui") or me:WaitForChild("PlayerGui", 10)
-if not playerGui then
-	warn("[SEBBIES] No PlayerGui")
-	return
-end
-
-print("[SEBBIES] Starting...")
+print("[SEBBIES] Starting V1.1...")
 
 local settings = {
 	hitboxEnabled = false,
@@ -28,11 +20,7 @@ local settings = {
 }
 
 local function isInGame(player)
-	local char = player.Character
-	if not char then return false end
-	local root = char:FindFirstChild("HumanoidRootPart")
-	if not root then return false end
-	return true -- simplified so it always works for testing
+	return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 end
 
 local function isFullyInvisible(character)
@@ -53,10 +41,20 @@ local function getColor(player)
 	return Color3.fromRGB(255, 60, 60)
 end
 
--- Clean old UI
-for _, g in ipairs(playerGui:GetChildren()) do
-	if g.Name == "SebbiesControlCenter" then g:Destroy() end
-end
+-- Clean old
+pcall(function()
+	for _, g in ipairs(CoreGui:GetChildren()) do
+		if g.Name == "SebbiesControlCenter" then g:Destroy() end
+	end
+end)
+pcall(function()
+	local pg = me:FindFirstChild("PlayerGui")
+	if pg then
+		for _, g in ipairs(pg:GetChildren()) do
+			if g.Name == "SebbiesControlCenter" then g:Destroy() end
+		end
+	end
+end)
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "SebbiesControlCenter"
@@ -64,113 +62,155 @@ gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.DisplayOrder = 999
 gui.IgnoreGuiInset = true
-gui.Parent = playerGui
 
-print("[SEBBIES] GUI created")
+local parented = false
+pcall(function()
+	gui.Parent = CoreGui
+	parented = true
+end)
+if not parented then
+	pcall(function()
+		gui.Parent = me:WaitForChild("PlayerGui", 5)
+		parented = true
+	end)
+end
+if not parented then
+	warn("[SEBBIES] Failed to parent GUI")
+	return
+end
 
+-- Smaller UI so it fits on screen
 local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 560, 0, 420)
-main.Position = UDim2.new(0.5, -280, 0.5, -210)
+main.Size = UDim2.new(0, 480, 0, 340)
+main.Position = UDim2.new(0.5, -240, 0.5, -170)
 main.BackgroundColor3 = Color3.fromRGB(16, 16, 22)
 main.BorderSizePixel = 0
 main.Active = true
-main.Draggable = true
 main.Parent = gui
 
 local mainCorner = Instance.new("UICorner")
-mainCorner.CornerRadius = UDim.new(0, 14)
+mainCorner.CornerRadius = UDim.new(0, 12)
 mainCorner.Parent = main
+
+-- Custom drag (doesn't fight with buttons)
+local dragging = false
+local dragStart, startPos
+main.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = true
+		dragStart = input.Position
+		startPos = main.Position
+	end
+end)
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+		local delta = input.Position - dragStart
+		main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = false
+	end
+end)
+
+-- Ctrl to toggle UI
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if not gameProcessed and input.KeyCode == Enum.KeyCode.LeftControl then
+		main.Visible = not main.Visible
+		print("[SEBBIES] UI", main.Visible and "shown" or "hidden")
+	end
+end)
 
 -- Header
 local header = Instance.new("Frame")
-header.Size = UDim2.new(1, 0, 0, 56)
+header.Size = UDim2.new(1, 0, 0, 48)
 header.BackgroundTransparency = 1
 header.Parent = main
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(0, 240, 0, 28)
-title.Position = UDim2.new(0, 18, 0, 6)
+title.Size = UDim2.new(0, 200, 0, 24)
+title.Position = UDim2.new(0, 14, 0, 4)
 title.BackgroundTransparency = 1
 title.Text = "SEBBIES"
 title.TextColor3 = Color3.fromRGB(255, 255, 255)
-title.TextSize = 24
+title.TextSize = 20
 title.Font = Enum.Font.GothamBold
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = header
 
 local sub = Instance.new("TextLabel")
-sub.Size = UDim2.new(0, 240, 0, 14)
-sub.Position = UDim2.new(0, 18, 0, 34)
+sub.Size = UDim2.new(0, 200, 0, 14)
+sub.Position = UDim2.new(0, 14, 0, 26)
 sub.BackgroundTransparency = 1
-sub.Text = "CONTROL CENTER / V1.0"
+sub.Text = "CONTROL CENTER / V1.1"
 sub.TextColor3 = Color3.fromRGB(130, 130, 140)
-sub.TextSize = 11
+sub.TextSize = 10
 sub.Font = Enum.Font.Gotham
 sub.TextXAlignment = Enum.TextXAlignment.Left
 sub.Parent = header
 
 local close = Instance.new("TextButton")
-close.Size = UDim2.new(0, 32, 0, 32)
-close.Position = UDim2.new(1, -44, 0, 12)
+close.Size = UDim2.new(0, 28, 0, 28)
+close.Position = UDim2.new(1, -38, 0, 10)
 close.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
 close.Text = "X"
 close.TextColor3 = Color3.fromRGB(255, 255, 255)
 close.Font = Enum.Font.GothamBold
-close.TextSize = 16
+close.TextSize = 14
 close.Parent = header
 local closeC = Instance.new("UICorner")
-closeC.CornerRadius = UDim.new(0, 8)
+closeC.CornerRadius = UDim.new(0, 6)
 closeC.Parent = close
 close.MouseButton1Click:Connect(function()
-	gui:Destroy()
-	print("[SEBBIES] Closed")
+	main.Visible = false
 end)
 
 -- Sidebar
 local side = Instance.new("Frame")
-side.Size = UDim2.new(0, 170, 1, -56)
-side.Position = UDim2.new(0, 0, 0, 56)
+side.Size = UDim2.new(0, 140, 1, -48)
+side.Position = UDim2.new(0, 0, 0, 48)
 side.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
 side.BorderSizePixel = 0
 side.Parent = main
 local sideC = Instance.new("UICorner")
-sideC.CornerRadius = UDim.new(0, 14)
+sideC.CornerRadius = UDim.new(0, 12)
 sideC.Parent = side
 
 local ws = Instance.new("TextLabel")
-ws.Size = UDim2.new(1, -16, 0, 20)
-ws.Position = UDim2.new(0, 12, 0, 12)
+ws.Size = UDim2.new(1, -12, 0, 16)
+ws.Position = UDim2.new(0, 8, 0, 8)
 ws.BackgroundTransparency = 1
 ws.Text = "WORKSPACE"
 ws.TextColor3 = Color3.fromRGB(110, 110, 120)
-ws.TextSize = 11
+ws.TextSize = 10
 ws.Font = Enum.Font.GothamBold
 ws.TextXAlignment = Enum.TextXAlignment.Left
 ws.Parent = side
 
 local function tabBtn(text, y)
 	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(1, -24, 0, 40)
-	b.Position = UDim2.new(0, 12, 0, y)
+	b.Size = UDim2.new(1, -16, 0, 32)
+	b.Position = UDim2.new(0, 8, 0, y)
 	b.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
 	b.Text = text
 	b.TextColor3 = Color3.fromRGB(210, 210, 220)
 	b.Font = Enum.Font.Gotham
-	b.TextSize = 13
+	b.TextSize = 12
 	b.Parent = side
 	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 8)
+	c.CornerRadius = UDim.new(0, 6)
 	c.Parent = b
 	return b
 end
 
-local hitboxBtn = tabBtn("Hitbox Training", 46)
-local displayBtn = tabBtn("Player Display", 94)
+local hitboxBtn = tabBtn("Hitbox Training", 32)
+local displayBtn = tabBtn("Player Display", 70)
 
 -- Content
 local content = Instance.new("Frame")
-content.Size = UDim2.new(1, -180, 1, -66)
-content.Position = UDim2.new(0, 180, 0, 56)
+content.Size = UDim2.new(1, -150, 1, -56)
+content.Position = UDim2.new(0, 150, 0, 48)
 content.BackgroundTransparency = 1
 content.Parent = main
 
@@ -181,57 +221,57 @@ hitboxPage.Visible = true
 hitboxPage.Parent = content
 
 local hTitle = Instance.new("TextLabel")
-hTitle.Size = UDim2.new(1, 0, 0, 30)
+hTitle.Size = UDim2.new(1, 0, 0, 24)
 hTitle.BackgroundTransparency = 1
 hTitle.Text = "Hitbox Training"
 hTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-hTitle.TextSize = 20
+hTitle.TextSize = 16
 hTitle.Font = Enum.Font.GothamBold
 hTitle.TextXAlignment = Enum.TextXAlignment.Left
 hTitle.Parent = hitboxPage
 
 local hSub = Instance.new("TextLabel")
-hSub.Size = UDim2.new(1, 0, 0, 16)
-hSub.Position = UDim2.new(0, 0, 0, 30)
+hSub.Size = UDim2.new(1, 0, 0, 14)
+hSub.Position = UDim2.new(0, 0, 0, 22)
 hSub.BackgroundTransparency = 1
 hSub.Text = "Adjust training size and transparency."
 hSub.TextColor3 = Color3.fromRGB(140, 140, 150)
-hSub.TextSize = 12
+hSub.TextSize = 11
 hSub.Font = Enum.Font.Gotham
 hSub.TextXAlignment = Enum.TextXAlignment.Left
 hSub.Parent = hitboxPage
 
 local function makeSlider(parent, label, y, min, max, default, percent, onChange)
 	local box = Instance.new("Frame")
-	box.Size = UDim2.new(1, 0, 0, 62)
+	box.Size = UDim2.new(1, 0, 0, 50)
 	box.Position = UDim2.new(0, 0, 0, y)
 	box.BackgroundTransparency = 1
 	box.Parent = parent
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, 0, 0, 18)
+	lbl.Size = UDim2.new(1, 0, 0, 16)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = label
 	lbl.TextColor3 = Color3.fromRGB(200, 200, 210)
-	lbl.TextSize = 12
+	lbl.TextSize = 11
 	lbl.Font = Enum.Font.Gotham
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.Parent = box
 
 	local val = Instance.new("TextLabel")
-	val.Size = UDim2.new(0, 70, 0, 18)
-	val.Position = UDim2.new(1, -70, 0, 0)
+	val.Size = UDim2.new(0, 60, 0, 16)
+	val.Position = UDim2.new(1, -60, 0, 0)
 	val.BackgroundTransparency = 1
 	val.Text = percent and string.format("%.0f%%", default * 100) or tostring(default)
 	val.TextColor3 = Color3.fromRGB(170, 130, 255)
-	val.TextSize = 12
+	val.TextSize = 11
 	val.Font = Enum.Font.GothamBold
 	val.TextXAlignment = Enum.TextXAlignment.Right
 	val.Parent = box
 
 	local track = Instance.new("Frame")
 	track.Size = UDim2.new(1, 0, 0, 6)
-	track.Position = UDim2.new(0, 0, 0, 34)
+	track.Position = UDim2.new(0, 0, 0, 26)
 	track.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
 	track.BorderSizePixel = 0
 	track.Parent = box
@@ -250,8 +290,8 @@ local function makeSlider(parent, label, y, min, max, default, percent, onChange
 	fc.Parent = fill
 
 	local knob = Instance.new("Frame")
-	knob.Size = UDim2.new(0, 14, 0, 14)
-	knob.Position = UDim2.new(ratio, -7, 0.5, -7)
+	knob.Size = UDim2.new(0, 12, 0, 12)
+	knob.Position = UDim2.new(ratio, -6, 0.5, -6)
 	knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	knob.BorderSizePixel = 0
 	knob.Parent = track
@@ -259,68 +299,67 @@ local function makeSlider(parent, label, y, min, max, default, percent, onChange
 	kc.CornerRadius = UDim.new(1, 0)
 	kc.Parent = knob
 
-	local dragging = false
+	local sDrag = false
 	local function setFromX(x)
 		local r = math.clamp((x - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
 		local v = min + r * (max - min)
 		if not percent then v = math.floor(v + 0.5) end
 		fill.Size = UDim2.new(r, 0, 1, 0)
-		knob.Position = UDim2.new(r, -7, 0.5, -7)
+		knob.Position = UDim2.new(r, -6, 0.5, -6)
 		val.Text = percent and string.format("%.0f%%", v * 100) or tostring(v)
 		onChange(v)
 	end
 
 	track.InputBegan:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.MouseButton1 then
-			dragging = true
+			sDrag = true
 			setFromX(i.Position.X)
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(i)
-		if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then
+		if sDrag and i.UserInputType == Enum.UserInputType.MouseMovement then
 			setFromX(i.Position.X)
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(i)
-		if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+		if i.UserInputType == Enum.UserInputType.MouseButton1 then sDrag = false end
 	end)
 end
 
-makeSlider(hitboxPage, "HITBOX SIZE", 60, 5, 25, settings.hitboxSize, false, function(v)
+makeSlider(hitboxPage, "HITBOX SIZE", 44, 5, 25, settings.hitboxSize, false, function(v)
 	settings.hitboxSize = v
 end)
-makeSlider(hitboxPage, "HITBOX TRANSPARENCY (%)", 130, 0, 1, settings.hitboxTransparency, true, function(v)
+makeSlider(hitboxPage, "HITBOX TRANSPARENCY (%)", 100, 0, 1, settings.hitboxTransparency, true, function(v)
 	settings.hitboxTransparency = v
 end)
 
 local info = Instance.new("TextLabel")
-info.Size = UDim2.new(1, 0, 0, 18)
-info.Position = UDim2.new(0, 0, 0, 200)
+info.Size = UDim2.new(1, 0, 0, 14)
+info.Position = UDim2.new(0, 0, 0, 156)
 info.BackgroundTransparency = 1
 info.Text = "Local size: 10 / Physics: 10 / Query: true"
 info.TextColor3 = Color3.fromRGB(110, 110, 120)
-info.TextSize = 11
+info.TextSize = 10
 info.Font = Enum.Font.Gotham
 info.Parent = hitboxPage
 
 local toggle = Instance.new("TextButton")
-toggle.Size = UDim2.new(1, 0, 0, 44)
-toggle.Position = UDim2.new(0, 0, 1, -54)
+toggle.Size = UDim2.new(1, 0, 0, 36)
+toggle.Position = UDim2.new(0, 0, 1, -44)
 toggle.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
 toggle.Text = "Hitbox: OFF"
 toggle.TextColor3 = Color3.fromRGB(255, 255, 255)
 toggle.Font = Enum.Font.GothamBold
-toggle.TextSize = 14
+toggle.TextSize = 13
 toggle.Parent = hitboxPage
 local tc2 = Instance.new("UICorner")
-tc2.CornerRadius = UDim.new(0, 8)
+tc2.CornerRadius = UDim.new(0, 6)
 tc2.Parent = toggle
 
 toggle.MouseButton1Click:Connect(function()
 	settings.hitboxEnabled = not settings.hitboxEnabled
 	toggle.Text = "Hitbox: " .. (settings.hitboxEnabled and "ON" or "OFF")
 	toggle.BackgroundColor3 = settings.hitboxEnabled and Color3.fromRGB(120, 70, 220) or Color3.fromRGB(45, 45, 55)
-	print("[SEBBIES] Hitbox", settings.hitboxEnabled and "ON" or "OFF")
 end)
 
 -- Display page
@@ -331,69 +370,69 @@ displayPage.Visible = false
 displayPage.Parent = content
 
 local dTitle = Instance.new("TextLabel")
-dTitle.Size = UDim2.new(1, 0, 0, 30)
+dTitle.Size = UDim2.new(1, 0, 0, 24)
 dTitle.BackgroundTransparency = 1
 dTitle.Text = "Player Display"
 dTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
-dTitle.TextSize = 20
+dTitle.TextSize = 16
 dTitle.Font = Enum.Font.GothamBold
 dTitle.TextXAlignment = Enum.TextXAlignment.Left
 dTitle.Parent = displayPage
 
 local dSub = Instance.new("TextLabel")
-dSub.Size = UDim2.new(1, 0, 0, 16)
-dSub.Position = UDim2.new(0, 0, 0, 30)
+dSub.Size = UDim2.new(1, 0, 0, 14)
+dSub.Position = UDim2.new(0, 0, 0, 22)
 dSub.BackgroundTransparency = 1
 dSub.Text = "Control player names and display preferences."
 dSub.TextColor3 = Color3.fromRGB(140, 140, 150)
-dSub.TextSize = 12
+dSub.TextSize = 11
 dSub.Font = Enum.Font.Gotham
 dSub.TextXAlignment = Enum.TextXAlignment.Left
 dSub.Parent = displayPage
 
 local function toggleRow(parent, title, subtitle, y, start, cb)
 	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, 0, 0, 54)
+	row.Size = UDim2.new(1, 0, 0, 46)
 	row.Position = UDim2.new(0, 0, 0, y)
 	row.BackgroundColor3 = Color3.fromRGB(26, 26, 34)
 	row.Parent = parent
 	local rc = Instance.new("UICorner")
-	rc.CornerRadius = UDim.new(0, 8)
+	rc.CornerRadius = UDim.new(0, 6)
 	rc.Parent = row
 
 	local t = Instance.new("TextLabel")
-	t.Size = UDim2.new(0.65, 0, 0, 18)
-	t.Position = UDim2.new(0, 12, 0, 8)
+	t.Size = UDim2.new(0.62, 0, 0, 16)
+	t.Position = UDim2.new(0, 10, 0, 6)
 	t.BackgroundTransparency = 1
 	t.Text = title
 	t.TextColor3 = Color3.fromRGB(255, 255, 255)
-	t.TextSize = 13
+	t.TextSize = 12
 	t.Font = Enum.Font.Gotham
 	t.TextXAlignment = Enum.TextXAlignment.Left
 	t.Parent = row
 
 	local s = Instance.new("TextLabel")
-	s.Size = UDim2.new(0.65, 0, 0, 14)
-	s.Position = UDim2.new(0, 12, 0, 28)
+	s.Size = UDim2.new(0.62, 0, 0, 12)
+	s.Position = UDim2.new(0, 10, 0, 24)
 	s.BackgroundTransparency = 1
 	s.Text = subtitle
 	s.TextColor3 = Color3.fromRGB(120, 120, 130)
-	s.TextSize = 11
+	s.TextSize = 10
 	s.Font = Enum.Font.Gotham
 	s.TextXAlignment = Enum.TextXAlignment.Left
 	s.Parent = row
 
 	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(0, 52, 0, 26)
-	btn.Position = UDim2.new(1, -64, 0.5, -13)
+	btn.Size = UDim2.new(0, 46, 0, 22)
+	btn.Position = UDim2.new(1, -56, 0.5, -11)
 	btn.BackgroundColor3 = start and Color3.fromRGB(120, 70, 220) or Color3.fromRGB(50, 50, 60)
 	btn.Text = start and "ON" or "OFF"
 	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 11
+	btn.TextSize = 10
 	btn.Parent = row
 	local bc = Instance.new("UICorner")
-	bc.CornerRadius = UDim.new(0, 6)
+	bc.CornerRadius = UDim.new(0, 5)
 	bc.Parent = btn
 
 	local st = start
@@ -405,20 +444,20 @@ local function toggleRow(parent, title, subtitle, y, start, cb)
 	end)
 end
 
-toggleRow(displayPage, "Player outline", "Character outline when hitbox is off", 60, settings.showOutline, function(v)
+toggleRow(displayPage, "Player outline", "Character outline when hitbox is off", 44, settings.showOutline, function(v)
 	settings.showOutline = v
 end)
-toggleRow(displayPage, "Player names", "Display names above characters", 122, settings.showNames, function(v)
+toggleRow(displayPage, "Player names", "Display names above characters", 96, settings.showNames, function(v)
 	settings.showNames = v
 end)
 
 local legend = Instance.new("TextLabel")
-legend.Size = UDim2.new(1, 0, 0, 18)
-legend.Position = UDim2.new(0, 0, 0, 190)
+legend.Size = UDim2.new(1, 0, 0, 14)
+legend.Position = UDim2.new(0, 0, 0, 150)
 legend.BackgroundTransparency = 1
 legend.Text = "TEAM: GREEN | ENEMY: RED"
 legend.TextColor3 = Color3.fromRGB(110, 110, 120)
-legend.TextSize = 11
+legend.TextSize = 10
 legend.Font = Enum.Font.Gotham
 legend.Parent = displayPage
 
@@ -433,23 +472,23 @@ displayBtn.MouseButton1Click:Connect(function() switch(false) end)
 
 -- Footer
 local signed = Instance.new("TextLabel")
-signed.Size = UDim2.new(0, 155, 0, 48)
-signed.Position = UDim2.new(0, 12, 1, -72)
+signed.Size = UDim2.new(0, 130, 0, 40)
+signed.Position = UDim2.new(0, 8, 1, -56)
 signed.BackgroundTransparency = 1
 signed.Text = "SIGNED IN AS\n" .. me.Name .. "\n@" .. me.Name
 signed.TextColor3 = Color3.fromRGB(180, 180, 190)
-signed.TextSize = 11
+signed.TextSize = 10
 signed.Font = Enum.Font.Gotham
 signed.TextXAlignment = Enum.TextXAlignment.Left
 signed.Parent = side
 
 local online = Instance.new("TextLabel")
-online.Size = UDim2.new(0, 155, 0, 16)
-online.Position = UDim2.new(0, 12, 1, -24)
+online.Size = UDim2.new(0, 130, 0, 14)
+online.Position = UDim2.new(0, 8, 1, -18)
 online.BackgroundTransparency = 1
 online.Text = #Players:GetPlayers() .. " players online"
 online.TextColor3 = Color3.fromRGB(140, 140, 255)
-online.TextSize = 11
+online.TextSize = 10
 online.Font = Enum.Font.Gotham
 online.TextXAlignment = Enum.TextXAlignment.Left
 online.Parent = side
@@ -515,7 +554,7 @@ local function syncGhostOutlines(rec, character, color)
 end
 
 task.spawn(function()
-	while gui.Parent do
+	while gui and gui.Parent do
 		pcall(function()
 			for _, plr in ipairs(Players:GetPlayers()) do
 				if plr == me then continue end
@@ -523,6 +562,7 @@ task.spawn(function()
 				local root = char and char:FindFirstChild("HumanoidRootPart")
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
 
+				-- Cleanup if dead or no character
 				if not root or not hum or hum.Health <= 0 or not isInGame(plr) then
 					cleanup(plr)
 					continue
@@ -536,6 +576,10 @@ task.spawn(function()
 						limbOutlines = {}
 					}
 					records[plr] = rec
+					-- Hook death
+					hum.Died:Connect(function()
+						cleanup(plr)
+					end)
 				end
 
 				local color = getColor(plr)
@@ -553,7 +597,7 @@ task.spawn(function()
 						rec.hitboxVis.Name = "SebbiesHitbox"
 						rec.hitboxVis.Adornee = root
 						rec.hitboxVis.AlwaysOnTop = true
-						rec.hitboxVis.ZIndex = 1
+						rec.hitboxVis.ZIndex = 10
 						rec.hitboxVis.Parent = overlays
 					end
 					rec.hitboxVis.Size = Vector3.new(size, size, size)
@@ -601,8 +645,8 @@ task.spawn(function()
 					if not rec.billboard or not rec.billboard.Parent then
 						rec.billboard = Instance.new("BillboardGui")
 						rec.billboard.Name = "SebbiesName"
-						rec.billboard.Size = UDim2.new(0, 200, 0, 28)
-						rec.billboard.StudsOffsetWorldSpace = Vector3.new(0, 3.2, 0)
+						rec.billboard.Size = UDim2.new(0, 180, 0, 24)
+						rec.billboard.StudsOffsetWorldSpace = Vector3.new(0, 3, 0)
 						rec.billboard.AlwaysOnTop = true
 						rec.billboard.Adornee = char:FindFirstChild("Head") or root
 						rec.billboard.Parent = overlays
@@ -611,8 +655,8 @@ task.spawn(function()
 						txt.Size = UDim2.new(1, 0, 1, 0)
 						txt.BackgroundTransparency = 1
 						txt.Font = Enum.Font.GothamBold
-						txt.TextSize = 13
-						txt.TextStrokeTransparency = 0.25
+						txt.TextSize = 12
+						txt.TextStrokeTransparency = 0.2
 						txt.TextColor3 = Color3.fromRGB(255, 255, 255)
 						txt.Parent = rec.billboard
 						rec.text = txt
@@ -624,8 +668,8 @@ task.spawn(function()
 				end
 			end
 		end)
-		task.wait(0.25)
+		task.wait(0.2)
 	end
 end)
 
-print("[SEBBIES] Loaded successfully - UI should be visible")
+print("[SEBBIES] V1.1 loaded - Press Ctrl to toggle UI")
