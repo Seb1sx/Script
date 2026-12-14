@@ -1,12 +1,23 @@
--- SEBBIES Control Center - Clean v1.0
--- White outlines/names, team green/red, ghost support, better UI
+-- SEBBIES Control Center V1.0 (Fixed / Debug)
+-- More reliable version that forces UI visible and prints status
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local me = Players.LocalPlayer
-local playerGui = me:WaitForChild("PlayerGui")
+if not me then
+	warn("[SEBBIES] No LocalPlayer")
+	return
+end
+
+local playerGui = me:FindFirstChild("PlayerGui") or me:WaitForChild("PlayerGui", 10)
+if not playerGui then
+	warn("[SEBBIES] No PlayerGui")
+	return
+end
+
+print("[SEBBIES] Starting...")
 
 local settings = {
 	hitboxEnabled = false,
@@ -21,16 +32,11 @@ local function isInGame(player)
 	if not char then return false end
 	local root = char:FindFirstChild("HumanoidRootPart")
 	if not root then return false end
-	if root.Position.Y > 500 or root.Position.Y < -50 then return false end
-	if char:FindFirstChild("Lobby") or player:FindFirstChild("InLobby") then return false end
-	return true
+	return true -- simplified so it always works for testing
 end
 
 local function isFullyInvisible(character)
-	local hum = character:FindFirstChildOfClass("Humanoid")
-	if not hum then return false end
-	local total = 0
-	local visible = 0
+	local total, visible = 0, 0
 	for _, part in ipairs(character:GetDescendants()) do
 		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
 			total += 1
@@ -42,17 +48,25 @@ end
 
 local function getColor(player)
 	if player.Team and me.Team and player.Team == me.Team then
-		return Color3.fromRGB(60, 255, 100) -- green teammate
+		return Color3.fromRGB(60, 255, 100)
 	end
-	return Color3.fromRGB(255, 60, 60) -- red enemy
+	return Color3.fromRGB(255, 60, 60)
 end
 
--- UI
+-- Clean old UI
+for _, g in ipairs(playerGui:GetChildren()) do
+	if g.Name == "SebbiesControlCenter" then g:Destroy() end
+end
+
 local gui = Instance.new("ScreenGui")
 gui.Name = "SebbiesControlCenter"
 gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 999
+gui.IgnoreGuiInset = true
 gui.Parent = playerGui
+
+print("[SEBBIES] GUI created")
 
 local main = Instance.new("Frame")
 main.Size = UDim2.new(0, 560, 0, 420)
@@ -107,7 +121,10 @@ close.Parent = header
 local closeC = Instance.new("UICorner")
 closeC.CornerRadius = UDim.new(0, 8)
 closeC.Parent = close
-close.MouseButton1Click:Connect(function() gui:Destroy() end)
+close.MouseButton1Click:Connect(function()
+	gui:Destroy()
+	print("[SEBBIES] Closed")
+end)
 
 -- Sidebar
 local side = Instance.new("Frame")
@@ -303,6 +320,7 @@ toggle.MouseButton1Click:Connect(function()
 	settings.hitboxEnabled = not settings.hitboxEnabled
 	toggle.Text = "Hitbox: " .. (settings.hitboxEnabled and "ON" or "OFF")
 	toggle.BackgroundColor3 = settings.hitboxEnabled and Color3.fromRGB(120, 70, 220) or Color3.fromRGB(45, 45, 55)
+	print("[SEBBIES] Hitbox", settings.hitboxEnabled and "ON" or "OFF")
 end)
 
 -- Display page
@@ -404,7 +422,6 @@ legend.TextSize = 11
 legend.Font = Enum.Font.Gotham
 legend.Parent = displayPage
 
--- Tabs
 local function switch(toHitbox)
 	hitboxPage.Visible = toHitbox
 	displayPage.Visible = not toHitbox
@@ -497,118 +514,118 @@ local function syncGhostOutlines(rec, character, color)
 	end
 end
 
-RunService.Heartbeat:Connect(function()
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr == me then continue end
-		local char = plr.Character
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
+task.spawn(function()
+	while gui.Parent do
+		pcall(function()
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr == me then continue end
+				local char = plr.Character
+				local root = char and char:FindFirstChild("HumanoidRootPart")
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
 
-		if not root or not hum or hum.Health <= 0 or not isInGame(plr) then
-			cleanup(plr)
-			continue
-		end
+				if not root or not hum or hum.Health <= 0 or not isInGame(plr) then
+					cleanup(plr)
+					continue
+				end
 
-		local rec = records[plr]
-		if not rec then
-			rec = {
-				origSize = root.Size,
-				origTrans = root.Transparency,
-				limbOutlines = {}
-			}
-			records[plr] = rec
-		end
+				local rec = records[plr]
+				if not rec then
+					rec = {
+						origSize = root.Size,
+						origTrans = root.Transparency,
+						limbOutlines = {}
+					}
+					records[plr] = rec
+				end
 
-		local color = getColor(plr)
-		local size = settings.hitboxSize
-		local ghost = isFullyInvisible(char)
+				local color = getColor(plr)
+				local size = settings.hitboxSize
+				local ghost = isFullyInvisible(char)
 
-		-- Hitbox
-		if settings.hitboxEnabled then
-			root.Size = Vector3.new(size, size, size)
-			root.Transparency = settings.hitboxTransparency
-			root.CanQuery = true
-			root.CanCollide = false
+				if settings.hitboxEnabled then
+					root.Size = Vector3.new(size, size, size)
+					root.Transparency = settings.hitboxTransparency
+					root.CanQuery = true
+					root.CanCollide = false
 
-			if not rec.hitboxVis or not rec.hitboxVis.Parent then
-				rec.hitboxVis = Instance.new("BoxHandleAdornment")
-				rec.hitboxVis.Name = "SebbiesHitbox"
-				rec.hitboxVis.Adornee = root
-				rec.hitboxVis.AlwaysOnTop = true
-				rec.hitboxVis.ZIndex = 1
-				rec.hitboxVis.Parent = overlays
-			end
-			rec.hitboxVis.Size = Vector3.new(size, size, size)
-			rec.hitboxVis.Color3 = color
-			rec.hitboxVis.Transparency = settings.hitboxTransparency
-			rec.hitboxVis.Visible = true
-		else
-			root.Size = rec.origSize
-			root.Transparency = rec.origTrans or 0
-			if rec.hitboxVis then rec.hitboxVis.Visible = false end
-		end
+					if not rec.hitboxVis or not rec.hitboxVis.Parent then
+						rec.hitboxVis = Instance.new("BoxHandleAdornment")
+						rec.hitboxVis.Name = "SebbiesHitbox"
+						rec.hitboxVis.Adornee = root
+						rec.hitboxVis.AlwaysOnTop = true
+						rec.hitboxVis.ZIndex = 1
+						rec.hitboxVis.Parent = overlays
+					end
+					rec.hitboxVis.Size = Vector3.new(size, size, size)
+					rec.hitboxVis.Color3 = color
+					rec.hitboxVis.Transparency = settings.hitboxTransparency
+					rec.hitboxVis.Visible = true
+				else
+					root.Size = rec.origSize
+					root.Transparency = rec.origTrans or 0
+					if rec.hitboxVis then rec.hitboxVis.Visible = false end
+				end
 
-		-- Outline (works on ghosts too)
-		if settings.showOutline and not settings.hitboxEnabled then
-			if ghost then
-				if rec.highlight then rec.highlight.Enabled = false end
-				syncGhostOutlines(rec, char, Color3.fromRGB(255, 255, 255))
-			else
-				if rec.limbOutlines then
-					for _, box in pairs(rec.limbOutlines) do
-						if box then box.Visible = false end
+				if settings.showOutline and not settings.hitboxEnabled then
+					if ghost then
+						if rec.highlight then rec.highlight.Enabled = false end
+						syncGhostOutlines(rec, char, Color3.fromRGB(255, 255, 255))
+					else
+						if rec.limbOutlines then
+							for _, box in pairs(rec.limbOutlines) do
+								if box then box.Visible = false end
+							end
+						end
+						if not rec.highlight or not rec.highlight.Parent then
+							rec.highlight = Instance.new("Highlight")
+							rec.highlight.Name = "SebbiesOutline"
+							rec.highlight.Adornee = char
+							rec.highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+							rec.highlight.FillTransparency = 1
+							rec.highlight.OutlineTransparency = 0
+							rec.highlight.Parent = overlays
+						end
+						rec.highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+						rec.highlight.Enabled = true
+					end
+				else
+					if rec.highlight then rec.highlight.Enabled = false end
+					if rec.limbOutlines then
+						for _, box in pairs(rec.limbOutlines) do
+							if box then box.Visible = false end
+						end
 					end
 				end
-				if not rec.highlight or not rec.highlight.Parent then
-					rec.highlight = Instance.new("Highlight")
-					rec.highlight.Name = "SebbiesOutline"
-					rec.highlight.Adornee = char
-					rec.highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-					rec.highlight.FillTransparency = 1
-					rec.highlight.OutlineTransparency = 0
-					rec.highlight.Parent = overlays
-				end
-				rec.highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
-				rec.highlight.Enabled = true
-			end
-		else
-			if rec.highlight then rec.highlight.Enabled = false end
-			if rec.limbOutlines then
-				for _, box in pairs(rec.limbOutlines) do
-					if box then box.Visible = false end
-				end
-			end
-		end
 
-		-- Names (always white)
-		if settings.showNames then
-			if not rec.billboard or not rec.billboard.Parent then
-				rec.billboard = Instance.new("BillboardGui")
-				rec.billboard.Name = "SebbiesName"
-				rec.billboard.Size = UDim2.new(0, 200, 0, 28)
-				rec.billboard.StudsOffsetWorldSpace = Vector3.new(0, 3.2, 0)
-				rec.billboard.AlwaysOnTop = true
-				rec.billboard.Adornee = char:FindFirstChild("Head") or root
-				rec.billboard.Parent = overlays
+				if settings.showNames then
+					if not rec.billboard or not rec.billboard.Parent then
+						rec.billboard = Instance.new("BillboardGui")
+						rec.billboard.Name = "SebbiesName"
+						rec.billboard.Size = UDim2.new(0, 200, 0, 28)
+						rec.billboard.StudsOffsetWorldSpace = Vector3.new(0, 3.2, 0)
+						rec.billboard.AlwaysOnTop = true
+						rec.billboard.Adornee = char:FindFirstChild("Head") or root
+						rec.billboard.Parent = overlays
 
-				local txt = Instance.new("TextLabel")
-				txt.Size = UDim2.new(1, 0, 1, 0)
-				txt.BackgroundTransparency = 1
-				txt.Font = Enum.Font.GothamBold
-				txt.TextSize = 13
-				txt.TextStrokeTransparency = 0.25
-				txt.TextColor3 = Color3.fromRGB(255, 255, 255)
-				txt.Parent = rec.billboard
-				rec.text = txt
+						local txt = Instance.new("TextLabel")
+						txt.Size = UDim2.new(1, 0, 1, 0)
+						txt.BackgroundTransparency = 1
+						txt.Font = Enum.Font.GothamBold
+						txt.TextSize = 13
+						txt.TextStrokeTransparency = 0.25
+						txt.TextColor3 = Color3.fromRGB(255, 255, 255)
+						txt.Parent = rec.billboard
+						rec.text = txt
+					end
+					rec.billboard.Enabled = true
+					rec.text.Text = plr.DisplayName .. (plr.DisplayName ~= plr.Name and " (@" .. plr.Name .. ")" or "")
+				else
+					if rec.billboard then rec.billboard.Enabled = false end
+				end
 			end
-			rec.billboard.Enabled = true
-			rec.text.Text = plr.DisplayName .. (plr.DisplayName ~= plr.Name and " (@" .. plr.Name .. ")" or "")
-		else
-			if rec.billboard then rec.billboard.Enabled = false end
-		end
+		end)
+		task.wait(0.25)
 	end
 end)
 
-Players.PlayerRemoving:Connect(cleanup)
-
-print("SEBBIES Control Center V1.0 loaded")
+print("[SEBBIES] Loaded successfully - UI should be visible")
