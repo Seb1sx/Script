@@ -1,5 +1,5 @@
--- SEBBIES Control Center V1.3
--- White outlines always, hitbox works, green/red only on hitbox color
+-- SEBBIES Control Center V1.4
+-- White outlines in lobby, green/red only in match, hitbox only on enemies
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -9,7 +9,7 @@ local CoreGui = game:GetService("CoreGui")
 local me = Players.LocalPlayer
 if not me then return end
 
-print("[SEBBIES] Starting V1.3...")
+print("[SEBBIES] Starting V1.4...")
 
 local settings = {
 	hitboxEnabled = false,
@@ -30,11 +30,33 @@ local function isFullyInvisible(character)
 	return total > 0 and visible == 0
 end
 
-local function getColor(player)
+-- True only when teams are actually different (real match)
+local function isInMatch()
+	if not me.Team then return false end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= me and plr.Team and plr.Team ~= me.Team then
+			return true
+		end
+	end
+	return false
+end
+
+local function getOutlineColor(player)
+	if not isInMatch() then
+		return Color3.fromRGB(255, 255, 255) -- white in lobby
+	end
 	if player.Team and me.Team and player.Team == me.Team then
 		return Color3.fromRGB(60, 255, 100) -- green teammate
 	end
-	return Color3.fromRGB(255, 60, 60) -- red enemy
+	if player.Team and me.Team and player.Team ~= me.Team then
+		return Color3.fromRGB(255, 60, 60) -- red enemy
+	end
+	return Color3.fromRGB(255, 255, 255)
+end
+
+local function isEnemy(player)
+	if not isInMatch() then return false end
+	return player.Team and me.Team and player.Team ~= me.Team
 end
 
 -- Clean old
@@ -114,7 +136,7 @@ local sub = Instance.new("TextLabel")
 sub.Size = UDim2.new(0, 200, 0, 14)
 sub.Position = UDim2.new(0, 16, 0, 26)
 sub.BackgroundTransparency = 1
-sub.Text = "CONTROL CENTER / V1.3"
+sub.Text = "CONTROL CENTER / V1.4"
 sub.TextColor3 = Color3.fromRGB(130, 130, 140)
 sub.TextSize = 10
 sub.Font = Enum.Font.Gotham
@@ -331,7 +353,6 @@ toggle.MouseButton1Click:Connect(function()
 	settings.hitboxEnabled = not settings.hitboxEnabled
 	toggle.Text = "Hitbox: " .. (settings.hitboxEnabled and "ON" or "OFF")
 	toggle.BackgroundColor3 = settings.hitboxEnabled and Color3.fromRGB(120, 70, 220) or Color3.fromRGB(45, 45, 55)
-	print("[SEBBIES] Hitbox", settings.hitboxEnabled and "ON" or "OFF")
 end)
 
 -- Display page
@@ -427,7 +448,7 @@ local legend = Instance.new("TextLabel")
 legend.Size = UDim2.new(1, -20, 0, 14)
 legend.Position = UDim2.new(0, 0, 0, 156)
 legend.BackgroundTransparency = 1
-legend.Text = "OUTLINE: WHITE | HITBOX: GREEN/RED"
+legend.Text = "LOBBY: WHITE | TEAM: GREEN | ENEMY: RED"
 legend.TextColor3 = Color3.fromRGB(110, 110, 120)
 legend.TextSize = 10
 legend.Font = Enum.Font.Gotham
@@ -553,13 +574,13 @@ task.spawn(function()
 					end)
 				end
 
-				local color = getColor(plr)
+				local outlineColor = getOutlineColor(plr)
+				local enemy = isEnemy(plr)
 				local size = settings.hitboxSize
 				local ghost = isFullyInvisible(char)
-				local white = Color3.fromRGB(255, 255, 255)
 
-				-- Hitbox (works everywhere when enabled)
-				if settings.hitboxEnabled then
+				-- Hitbox ONLY on enemies and only in a real match
+				if settings.hitboxEnabled and enemy then
 					root.Size = Vector3.new(size, size, size)
 					root.Transparency = settings.hitboxTransparency
 					root.CanQuery = true
@@ -574,7 +595,7 @@ task.spawn(function()
 						rec.hitboxVis.Parent = overlays
 					end
 					rec.hitboxVis.Size = Vector3.new(size, size, size)
-					rec.hitboxVis.Color3 = color
+					rec.hitboxVis.Color3 = outlineColor
 					rec.hitboxVis.Transparency = settings.hitboxTransparency
 					rec.hitboxVis.Visible = true
 
@@ -587,7 +608,7 @@ task.spawn(function()
 						rec.hitboxOutline.Transparency = 0
 						rec.hitboxOutline.Parent = overlays
 					end
-					rec.hitboxOutline.Color3 = color
+					rec.hitboxOutline.Color3 = outlineColor
 					rec.hitboxOutline.Visible = true
 				else
 					root.Size = rec.origSize
@@ -596,11 +617,11 @@ task.spawn(function()
 					if rec.hitboxOutline then rec.hitboxOutline.Visible = false end
 				end
 
-				-- Outline always white
-				if settings.showOutline and not settings.hitboxEnabled then
+				-- Outline (white in lobby, green/red in match)
+				if settings.showOutline and not (settings.hitboxEnabled and enemy) then
 					if ghost then
 						if rec.highlight then rec.highlight.Enabled = false end
-						syncGhostOutlines(rec, char, white)
+						syncGhostOutlines(rec, char, outlineColor)
 					else
 						if rec.limbOutlines then
 							for _, box in pairs(rec.limbOutlines) do
@@ -616,7 +637,7 @@ task.spawn(function()
 							rec.highlight.OutlineTransparency = 0
 							rec.highlight.Parent = overlays
 						end
-						rec.highlight.OutlineColor = white
+						rec.highlight.OutlineColor = outlineColor
 						rec.highlight.Enabled = true
 					end
 				else
@@ -660,4 +681,4 @@ task.spawn(function()
 	end
 end)
 
-print("[SEBBIES] V1.3 loaded")
+print("[SEBBIES] V1.4 loaded")
