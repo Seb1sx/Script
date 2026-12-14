@@ -1,5 +1,5 @@
--- SEBBIES Control Center V1.7
--- Simple: game started + not on your team = enemy (red + hitbox)
+-- SEBBIES Control Center V1.8
+-- Aggressive: if match looks started, everyone else is red unless same team
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -9,7 +9,7 @@ local CoreGui = game:GetService("CoreGui")
 local me = Players.LocalPlayer
 if not me then return end
 
-print("[SEBBIES] Starting V1.7...")
+print("[SEBBIES] Starting V1.8...")
 
 local settings = {
 	hitboxEnabled = false,
@@ -30,19 +30,21 @@ local function isFullyInvisible(character)
 	return total > 0 and visible == 0
 end
 
--- Game started if local player has a tool or is not in high lobby area
+-- Aggressive match detection
 local function gameStarted()
 	local char = me.Character
 	if not char then return false end
 	local root = char:FindFirstChild("HumanoidRootPart")
-	if root and root.Position.Y > 200 then return false end
+	-- High up = lobby
+	if root and root.Position.Y > 180 then return false end
+	-- Any tool on anyone = match
 	if char:FindFirstChildOfClass("Tool") then return true end
 	if me.Backpack and me.Backpack:FindFirstChildOfClass("Tool") then return true end
-	-- Also true if any other player has a tool
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= me then
 			local c = plr.Character
 			if c and c:FindFirstChildOfClass("Tool") then return true end
+			if plr.Backpack and plr.Backpack:FindFirstChildOfClass("Tool") then return true end
 		end
 	end
 	return false
@@ -50,22 +52,21 @@ end
 
 local function isEnemy(player)
 	if not gameStarted() then return false end
-	-- Same team = not enemy
+	-- Only skip if they share the exact same team
 	if player.Team and me.Team and player.Team == me.Team then
 		return false
 	end
-	-- Different team or no team = enemy
-	return true
+	return true -- everyone else is enemy
 end
 
 local function getOutlineColor(player)
 	if not gameStarted() then
-		return Color3.fromRGB(255, 255, 255) -- white in lobby
+		return Color3.fromRGB(255, 255, 255)
 	end
 	if isEnemy(player) then
-		return Color3.fromRGB(255, 60, 60) -- red enemy
+		return Color3.fromRGB(255, 60, 60)
 	end
-	return Color3.fromRGB(60, 255, 100) -- green teammate
+	return Color3.fromRGB(60, 255, 100)
 end
 
 -- Clean old
@@ -145,7 +146,7 @@ local sub = Instance.new("TextLabel")
 sub.Size = UDim2.new(0, 200, 0, 14)
 sub.Position = UDim2.new(0, 16, 0, 26)
 sub.BackgroundTransparency = 1
-sub.Text = "CONTROL CENTER / V1.7"
+sub.Text = "CONTROL CENTER / V1.8"
 sub.TextColor3 = Color3.fromRGB(130, 130, 140)
 sub.TextSize = 10
 sub.Font = Enum.Font.Gotham
@@ -362,6 +363,7 @@ toggle.MouseButton1Click:Connect(function()
 	settings.hitboxEnabled = not settings.hitboxEnabled
 	toggle.Text = "Hitbox: " .. (settings.hitboxEnabled and "ON" or "OFF")
 	toggle.BackgroundColor3 = settings.hitboxEnabled and Color3.fromRGB(120, 70, 220) or Color3.fromRGB(45, 45, 55)
+	print("[SEBBIES] Hitbox", settings.hitboxEnabled and "ON" or "OFF", "| Match:", gameStarted())
 end)
 
 -- Display page
@@ -559,6 +561,7 @@ end
 task.spawn(function()
 	while gui and gui.Parent do
 		pcall(function()
+			local started = gameStarted()
 			for _, plr in ipairs(Players:GetPlayers()) do
 				if plr == me then continue end
 				local char = plr.Character
@@ -587,6 +590,11 @@ task.spawn(function()
 				local enemy = isEnemy(plr)
 				local size = settings.hitboxSize
 				local ghost = isFullyInvisible(char)
+
+				-- Debug once in a while
+				if math.random() < 0.02 then
+					print("[SEBBIES] Match:", started, "|", plr.Name, "Team:", plr.Team and plr.Team.Name or "nil", "Enemy:", enemy)
+				end
 
 				-- Hitbox only on enemies
 				if settings.hitboxEnabled and enemy then
@@ -686,8 +694,8 @@ task.spawn(function()
 				end
 			end
 		end)
-		task.wait(0.2)
+		task.wait(0.25)
 	end
 end)
 
-print("[SEBBIES] V1.7 loaded")
+print("[SEBBIES] V1.8 loaded - check console for debug")
