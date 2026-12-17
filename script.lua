@@ -386,6 +386,30 @@ for _, plr in ipairs(game:GetService("Players"):GetPlayers()) do
     plr.CharacterAdded:Connect(hookDeath)
 end
 
+
+
+-- Reliable outline clear on death
+task.spawn(function()
+    local Players = game:GetService("Players")
+    while true do
+        task.wait(0.5)
+        for _, plr in ipairs(Players:GetPlayers()) do
+            local char = plr.Character
+            if char then
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hum and hum.Health <= 0 then
+                    -- Destroy any outlines adorning this dead character
+                    for _, obj in ipairs(workspace:GetDescendants()) do
+                        if obj:IsA("BoxHandleAdornment") and obj.Adornee and obj.Adornee:IsDescendantOf(char) then
+                            obj:Destroy()
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
 -- ========== SAFE ADDITIONS (original UI left untouched) ==========
 local function destroyOldControls()
     -- Remove duplicate transparency labels
