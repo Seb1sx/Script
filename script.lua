@@ -299,7 +299,6 @@ task.spawn(function()
         end)
     end
 end)
-]]--
 
 
 task.spawn(function()
@@ -353,9 +352,7 @@ task.spawn(function()
         panel.Draggable = false
         panel.Active = false
         local center = UDim2.new(0.5, 0, 0.5, 0)
-        -- Disabled heavy RenderStepped
---[[
-game:GetService("RunService").RenderStepped:Connect(function()
+        game:GetService("RunService").RenderStepped:Connect(function()
             if panel and panel.Parent then
                 panel.Position = center
                 panel.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -364,7 +361,6 @@ game:GetService("RunService").RenderStepped:Connect(function()
         end)
     end
 end)
-]]--
 
 -- Simple death stroke clear
 local function hookDeath(char)
@@ -397,19 +393,9 @@ end
 -- Death hook only (no constant scan)
 local function clearOutlines(char)
     task.wait(0.1)
-    -- Only check the character itself, not whole workspace
-    for _, obj in ipairs(char:GetDescendants()) do
-        if obj:IsA("BoxHandleAdornment") then
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("BoxHandleAdornment") and obj.Adornee and obj.Adornee:IsDescendantOf(char) then
             obj:Destroy()
-        end
-    end
-    -- Also check if edges are parented to root
-    local root = char:FindFirstChild("HumanoidRootPart")
-    if root then
-        for _, obj in ipairs(root:GetChildren()) do
-            if obj:IsA("BoxHandleAdornment") then
-                obj:Destroy()
-            end
         end
     end
 end
