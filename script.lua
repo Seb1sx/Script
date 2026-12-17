@@ -253,19 +253,126 @@ end)
 
 
 
+
+task.spawn(function()
+    task.wait(2)
+    for _, g in ipairs(game:GetService("CoreGui"):GetChildren()) do
+        local p = g:FindFirstChild("SebbiesPanel", true)
+        if p then p.Draggable = false p.Active = false end
+    end
+end)
+
+
+
+
+
+task.spawn(function()
+    task.wait(2)
+    for _, g in ipairs(game:GetService("CoreGui"):GetChildren()) do
+        local p = g:FindFirstChild("SebbiesPanel", true)
+        if p then
+            p.Draggable = false
+            p.Active = false
+            p.Selectable = false
+        end
+    end
+end)
+
+
+task.spawn(function()
+    local RunService = game:GetService("RunService")
+    local panel = nil
+    task.wait(2)
+    for _, g in ipairs(game:GetService("CoreGui"):GetChildren()) do
+        local p = g:FindFirstChild("SebbiesPanel", true)
+        if p then panel = p break end
+    end
+    if panel then
+        panel.Draggable = false
+        panel.Active = false
+        RunService.RenderStepped:Connect(function()
+            if panel and panel.Parent then
+                panel.Position = UDim2.new(0.5, 0, 0.5, 0)
+                panel.AnchorPoint = Vector2.new(0.5, 0.5)
+                panel.Draggable = false
+            end
+        end)
+    end
+end)
+
+
+task.spawn(function()
+    local RunService = game:GetService("RunService")
+    local Players = game:GetService("Players")
+    local panel = nil
+    task.wait(2)
+    for _, g in ipairs(game:GetService("CoreGui"):GetChildren()) do
+        local p = g:FindFirstChild("SebbiesPanel", true)
+        if p then panel = p break end
+    end
+    if panel then
+        panel.Draggable = false
+        panel.Active = false
+        local center = UDim2.new(0.5, 0, 0.5, 0)
+        RunService.RenderStepped:Connect(function()
+            if panel and panel.Parent then
+                panel.Position = center
+                panel.AnchorPoint = Vector2.new(0.5, 0.5)
+                panel.Draggable = false
+            end
+        end)
+    end
+    -- Light stroke clear on death only
+    Players.PlayerAdded:Connect(function(plr)
+        plr.CharacterAdded:Connect(function(char)
+            local hum = char:WaitForChild("Humanoid", 3)
+            if hum then
+                hum.Died:Connect(function()
+                    task.wait(0.1)
+                    for _, obj in ipairs(workspace:GetDescendants()) do
+                        if obj:IsA("BoxHandleAdornment") and obj.Adornee and obj.Adornee:IsDescendantOf(char) then
+                            obj:Destroy()
+                        end
+                    end
+                end)
+            end
+        end)
+    end)
+end)
+
+
+task.spawn(function()
+    task.wait(3)
+    local panel = nil
+    for _, g in ipairs(game:GetService("CoreGui"):GetChildren()) do
+        local p = g:FindFirstChild("SebbiesPanel", true)
+        if p then panel = p break end
+    end
+    if panel then
+        panel.Draggable = false
+        panel.Active = false
+        local center = UDim2.new(0.5, 0, 0.5, 0)
+        game:GetService("RunService").RenderStepped:Connect(function()
+            if panel and panel.Parent then
+                panel.Position = center
+                panel.AnchorPoint = Vector2.new(0.5, 0.5)
+                panel.Draggable = false
+            end
+        end)
+    end
+end)
+
 -- Simple death stroke clear
 local function hookDeath(char)
     local hum = char:FindFirstChildOfClass("Humanoid")
     if hum and not hum:GetAttribute("SebbiesHooked") then
         hum:SetAttribute("SebbiesHooked", true)
         hum.Died:Connect(function()
-            task.wait(0.1)
-            local root = char:FindFirstChild("HumanoidRootPart")
-            if root then
-                for _, obj in ipairs(root:GetChildren()) do
-                    if obj:IsA("BoxHandleAdornment") then
-                        obj:Destroy()
-                    end
+            task.wait(0.15)
+            -- Clear any adornments adorning this character
+            for _, obj in ipairs(workspace:GetDescendants()) do
+                if obj:IsA("BoxHandleAdornment") and obj.Adornee and obj.Adornee:IsDescendantOf(char) then
+                    obj:Destroy()
                 end
             end
         end)
@@ -376,7 +483,7 @@ sizeHandle.InputBegan:Connect(function(input)
 end)
 game:GetService("UserInputService").InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        if sizeDragging then sizeDragging = false; if panel.Draggable ~= nil then panel.Draggable = true end end
+        if sizeDragging then sizeDragging = false; if panel.Draggable ~= nil then panel.Draggable = false end end
     end
 end)
 game:GetService("UserInputService").InputChanged:Connect(function(input)
@@ -458,7 +565,7 @@ transHandle.InputBegan:Connect(function(input)
 end)
 game:GetService("UserInputService").InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        if transDragging then transDragging = false; if panel.Draggable ~= nil then panel.Draggable = true end end
+        if transDragging then transDragging = false; if panel.Draggable ~= nil then panel.Draggable = false end end
     end
 end)
 game:GetService("UserInputService").InputChanged:Connect(function(input)
