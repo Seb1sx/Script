@@ -388,27 +388,33 @@ end
 
 
 
--- Reliable outline clear on death
-task.spawn(function()
-    local Players = game:GetService("Players")
-    while true do
-        task.wait(0.5)
-        for _, plr in ipairs(Players:GetPlayers()) do
-            local char = plr.Character
-            if char then
-                local hum = char:FindFirstChildOfClass("Humanoid")
-                if hum and hum.Health <= 0 then
-                    -- Destroy any outlines adorning this dead character
-                    for _, obj in ipairs(workspace:GetDescendants()) do
-                        if obj:IsA("BoxHandleAdornment") and obj.Adornee and obj.Adornee:IsDescendantOf(char) then
-                            obj:Destroy()
-                        end
-                    end
-                end
-            end
+
+
+-- Death hook only (no constant scan)
+local function clearOutlines(char)
+    task.wait(0.1)
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("BoxHandleAdornment") and obj.Adornee and obj.Adornee:IsDescendantOf(char) then
+            obj:Destroy()
         end
     end
+end
+local function hookChar(char)
+    local hum = char:WaitForChild("Humanoid", 5)
+    if hum then
+        hum.Died:Connect(function()
+            clearOutlines(char)
+        end)
+    end
+end
+for _, plr in ipairs(game:GetService("Players"):GetPlayers()) do
+    if plr.Character then hookChar(plr.Character) end
+    plr.CharacterAdded:Connect(hookChar)
+end
+game:GetService("Players").PlayerAdded:Connect(function(plr)
+    plr.CharacterAdded:Connect(hookChar)
 end)
+
 
 -- ========== SAFE ADDITIONS (original UI left untouched) ==========
 local function destroyOldControls()
